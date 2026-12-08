@@ -10,7 +10,7 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.4-7c3aed.svg" alt="Version 1.11.4"></a>
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.5-7c3aed.svg" alt="Version 1.11.5"></a>
 <img src="https://img.shields.io/badge/lines-15922-6366f1.svg" alt="15922 lines">
 <img src="https://img.shields.io/badge/assertions-533-059669.svg" alt="533 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
@@ -379,12 +379,13 @@
 
 ## 📝 更新日志
 
-版本号对应脚本头部的 `@version`。当前版本 **1.11.4**。
+版本号对应脚本头部的 `@version`。当前版本 **1.11.5**。
 
 ### 版本总览
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [1.11.5](#1115) | 修复 | 导出文档大题跳号（一/二/六/四）；配比小题丢共用选项；题库导出丢 20 道配比题；配比题答案被「我的答案」顶替；分区顺序错乱 |
 | [1.11.4](#1114) | 修复 · 改进 | 配比选择题逐小题展开；提取链路静默丢题（未知题型归入待归类）；判断题字母答案误标错题；题型词表收敛；手机端判断题选项恒为空；载入题库丢待归类；面板被删不再重建；edu.cn 注入范围收口 |
 | [1.11.3](#1113) | 修复 | 待归类题的建议题型与归类依据落盘即丢；批量 AI 归类从第二批起错位丢题 |
 | [1.11.2](#1112) | 修复 | 大页面（324 题）卡死、一直「正在识别题目…」后识别不到：字体解密前的全页 getComputedStyle 扫描 |
