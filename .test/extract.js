@@ -46,6 +46,16 @@ function extractFunction(src, name) {
   throw new Error('unable to determine function body: ' + name);
 }
 
+// 题型词表的唯一真源是脚本里的 TYPE_RULES。测试不再硬编码一份副本：
+// 直接从源码抽取，避免改了脚本词表而测试仍在验证旧词表。
+// 依赖 TYPE_RULES 的常量（QUESTION_BANK_UNSURE）与函数（detectTypeFromText）
+// 也在这里统一注入，调用方无需重复声明。
+function extractTypeRules(src) {
+  const match = src.match(/const TYPE_RULES = \[[\s\S]*?\n {2}\];/);
+  if (!match) throw new Error('TYPE_RULES not found in source');
+  return match[0];
+}
+
 function buildModule(exportsMap, prelude = '') {
   const src = fs.readFileSync(SRC, 'utf8');
   const parts = [
@@ -53,11 +63,12 @@ function buildModule(exportsMap, prelude = '') {
     'const XXT_TYPE_LABELS = { "\u5355\u9009": "\u5355\u9009\u9898", "\u591a\u9009": "\u591a\u9009\u9898", "\u586b\u7a7a": "\u586b\u7a7a\u9898", "\u5224\u65ad": "\u5224\u65ad\u9898", "\u7b80\u7b54": "\u7b80\u7b54\u9898" };'
     , 'const QUESTION_BANK_UNSURE = "不确定";'
     , 'const QUESTION_BANK_SLOTS = [...QUESTION_BANK_TYPES, QUESTION_BANK_UNSURE];'
-    , "const TYPE_RULES = [\n    // 多选题的各种写法\n    { test: /多项选择|多选|不定项|multiple[\\s_-]*choice|checkbox/i, type: '多选' },\n    // 判断题的各种写法\n    { test: /判断|正误|是非|true[\\s_/或-]*(?:or[\\s_-]*)?false|judg(e|ment)/i, type: '判断' },\n    // 填空题\n    { test: /填空|fill[\\s_-]*(?:in[\\s_-]*)?(?:the[\\s_-]*)?blank/i, type: '填空' },\n    // 简答类\n    { test: /简答|问答|论述|名词解释|案例分析|计算题|essay|subjective/i, type: '简答' },\n    // 单选类（含宽泛的“选择题”，必须放最后）\n    { test: /单项选择|单选|选择|single[\\s_-]*choice|radio/i, type: '单选' }\n  ];"
+    , extractTypeRules(src)
+    , extractFunction(src, 'detectTypeFromText')
   ];
   if (prelude) parts.push(prelude);
   // exportsMap: { exportName: sourceName }
-  const declared = new Set();
+  const declared = new Set(['detectTypeFromText']);
   const names = Object.values(exportsMap);
   for (const name of names) {
     if (declared.has(name)) continue;
@@ -72,4 +83,4 @@ function buildModule(exportsMap, prelude = '') {
   return parts.join('\n\n') + '\n' + aliases.join('\n');
 }
 
-module.exports = { SRC, extractFunction, buildModule };
+module.exports = { SRC, extractFunction, buildModule, extractTypeRules };

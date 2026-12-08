@@ -10,9 +10,9 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.2-7c3aed.svg" alt="Version 1.11.2"></a>
-<img src="https://img.shields.io/badge/lines-15307-6366f1.svg" alt="15307 lines">
-<img src="https://img.shields.io/badge/assertions-441-059669.svg" alt="441 assertions">
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.4-7c3aed.svg" alt="Version 1.11.4"></a>
+<img src="https://img.shields.io/badge/lines-15883-6366f1.svg" alt="15883 lines">
+<img src="https://img.shields.io/badge/assertions-521-059669.svg" alt="521 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
 
 <br>
@@ -71,9 +71,9 @@
 
 | 指标 | 数值 | 说明 |
 | --- | ---: | --- |
-| 脚本行数 | **15,555** | 单文件，无构建步骤、无打包工具、无 `package.json` |
-| 文件体积 | **760 KiB** | 字体解析与哈希依赖已内嵌源码，不依赖第三方 CDN |
-| 回归断言 | **441** | 20 个测试文件，覆盖从解析到 UI 的全链路 |
+| 脚本行数 | **15,883** | 单文件，无构建步骤、无打包工具、无 `package.json` |
+| 文件体积 | **781 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
+| 回归断言 | **521** | 24 个测试文件，覆盖从解析到 UI 的全链路 |
 | 导出格式 | **5** | DOCX / PDF / Markdown / TXT / JSON 备份 |
 | 导入格式 | **5** | JSON / TXT / Markdown（`.md`、`.markdown`）/ DOCX / PDF |
 | 题型分区 | **6** | 单选 / 多选 / 填空 / 判断 / 简答 / 待归类 |
@@ -379,12 +379,13 @@
 
 ## 📝 更新日志
 
-版本号对应脚本头部的 `@version`。当前版本 **1.11.3**。
+版本号对应脚本头部的 `@version`。当前版本 **1.11.4**。
 
 ### 版本总览
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [1.11.4](#1114) | 修复 · 改进 | 配比选择题逐小题展开；提取链路静默丢题（未知题型归入待归类）；判断题字母答案误标错题；题型词表收敛；手机端判断题选项恒为空；载入题库丢待归类；面板被删不再重建；edu.cn 注入范围收口 |
 | [1.11.3](#1113) | 修复 | 待归类题的建议题型与归类依据落盘即丢；批量 AI 归类从第二批起错位丢题 |
 | [1.11.2](#1112) | 修复 | 大页面（324 题）卡死、一直「正在识别题目…」后识别不到：字体解密前的全页 getComputedStyle 扫描 |
 | [1.11.1](#1111) | 修复 | 题干混入面板界面文案：自身 UI 与表单控件不再被当成题型分区 |
@@ -399,6 +400,29 @@
 | [1.8.0](#180) | 新增 | 题库多格式导入导出；AI 补答案与纠错审核 |
 | [1.7.23](#1723) | 修复 | 增加 xuexitong.com 域名匹配 |
 | 1.7.x 及更早 | 基础 | 题目提取、题型分区、富文本、多格式导出、错题、独立题库、暗色模式等 |
+
+### 1.11.4
+
+| 类型 | 内容 |
+| --- | --- |
+| 修复 | **识别不出题型的题被静默丢弃**：页面提取链路的 8 个分支都是「识别不到题型就 `return`」，配伍、连线、排序、编程、文件上传、语音、阅读理解等题型在页面上直接消失，且没有任何提示。现在统一走 `resolveExtractType` 兜底，识别失败的题归入「待归类」而不是丢掉——题量对得上，多出来的题也能在题库里看到并手动归类。 |
+| 修复 | **判断题答案是字母时明明答对却被标成错题**：判断题的选项就是「A. 对 / B. 错」，答案写成字母时提取层走的是选择题分支，`normalizeJudgementAnswer` 认不出字母，`answersEqual` 判不等 → 误标错题。现在比对前先把字母按选项文本换成对/错（复用导入侧已有的 `xxtJudgeAnswerFromLetter`），并补齐 `✗`、`真`、`假` 三个原先不认的判断词。 |
+| 改进 | **题型词表收敛为单一常量**：页面侧 `TYPE_RULES`、导入侧 `xxtNormalizeType`、文本解析 `typeTagRe`、随堂练习 `typePattern` 四处各写一份词表，导入侧还缺「案例分析」「计算题」——导入带这类大题标题的文件时，标题行会被当成上一题的题干追加进去。现在四者共用 `TYPE_RULES`，并新增「配比选择 / 配伍 / 连线 / 匹配 / 排序 / 程序设计 / 编程 / 完形填空 / 文件上传 / 语音 / 阅读理解」识别为待归类。实测「药物化学-练习题2」的「三. 配比选择题（共4题）」原先因含「选择」被误归单选，现在正确归入待归类。 |
+| 修复 | **编辑器保存会清空待归类题**：`editorDraft` 只保留 5 个题型槽位，打开编辑器点一次「保存修改」，待归类题就被整批删掉。现在草稿与保存都按 6 个槽位（含待归类）处理，整库保存时显式保留待归类题。 |
+| 修复 | **`@match *://*.edu.cn/*` 注入到全国所有高校站点**：该通配无法表达「只允许学习通镜像」，脚本会在任意 edu.cn 页面上建面板、监听 DOM、注入样式。现在在入口加运行时域名守卫：只放行 `chaoxing.com` / `xuexitong.com` 及看起来像学习通镜像的 edu.cn 子域（`chaoxing|xuexitong|xxt|cx|mooc|learn*.edu.cn`），其余 edu.cn 页面整体不启动。 |
+| 新增 | 回归用例 22 条：配比/配伍/连线/匹配/排序/编程/完形填空/文件上传/语音/阅读理解及英文 matching/ordering/cloze/programming 归入待归类；导入侧复用 `detectTypeFromText` 且认「计算题」「案例分析」。 |
+| 改进 | 测试不再硬编码词表副本：`.test/extract.js` 改为从源码抽取 `TYPE_RULES` 并自动注入 `detectTypeFromText`，避免改了脚本词表而测试仍在验证旧词表。 |
+
+| 修复 | **配比选择题（B 型题）只导出 4 条无意义的「【配比选择题】」**：这类题一整块含「共用备选答案」+ 5 个小题，小题在 `.B_stem > .order_answer`，答案在 `dl.mark_sort` 的 `dd` 里。旧实现 `extractChoiceOptions` 只抓 `.mark_letter`，把共用备选答案当成本题选项，5 个小题全丢。现在配比题走独立分支：逐小题展开，每小题带共用选项与各自的答案，题干剥掉 `(1)` 与 `【单选题】` 前缀。实测「药物化学-练习题2」的 4 块配比题从 4 条变成 20 条小题。 |
+| 修复 | **半对（`marking_bandui`）被当成错题**：配比题只答对部分小题时页面给的是独立的半对图标，旧实现 `isAnswerWrong` 不认它，拆成小题后逐个判错，错题数虚高。现在新增 `readJudgeState` 统一读取判题图标（全对 / 半对 / 错），半对不算错题；`isDataAnswerWrong` 也认这个状态，避免 `recalculateExtractedMeta` 重算时覆盖掉。 |
+| 修复 | **作业详情页的大题标题识别不到**：`insideQuestionContainer` 用 `closest()` 匹配祖先，而 `.type_tit` 就挂在 `.mark_item` 里（`.mark_item` 也在单题容器选择器中），于是分区标题被自己的祖先排除掉 → 整个配比/判断分区都识别不出来。现在区分「单题容器」与「分区容器」，`.mark_item` 不再当单题。 |
+| 修复 | **完整大题标题形式被漏掉**：`typePattern` 只认「【单选题】」和裸题型词，不认「一. 单选题（共83题，50.3分）」「三. 配比选择题（共4题，2.8分）」这种带中文序号与题量分值的形式。现在三种形式都支持。 |
+| 修复 | **手机端判断题选项恒为空**：`typeMap` 给的是内部键 `'判断'`，但条件写成 `sectionType === '判断题'` 永不成立。已改为 `'判断'`。 |
+| 修复 | **载入题库到面板时待归类题消失**：`buildExtractedDataFromBank` 原本一律丢弃待归类（导出试卷时这是对的），但载入面板与打开编辑器也走它，用户存进去的待归类题一载入就再也找不到。现在加了 `includeUnsure` 参数，导出试卷仍排除，载入与编辑保留。 |
+| 修复 | **重复提取时待归类题不断重复入库**：`mergeExtractedDataIntoBank` 的去重索引只用 5 个题型构建，待归类题不在索引里，每次合并都当新题。去重索引已改为覆盖全部槽位。 |
+| 修复 | **面板被页面脚本删掉后永久消失**：`createPanel` 里 `observer.disconnect(); observer = null;`，而末尾挂载处又写 `if (observer) return;` —— 两者叠加，面板一旦被删就不再重建。现在不再断开 observer，回调里先检查面板是否存在再重建。 |
+| 新增 | 回归用例 `matching-question.test.js`（17 条）与 `matching-live.test.js`（8 条，用真实页面抓取的 4 块配比题数据）：验证逐小题展开、共用选项、逐小题答案、半对不计入错题、题干前缀剥离。 |
+| 新增 | 回归用例 10 条（并入 `type-infer.test.js`）：待归类在载入/编辑/合并/去重各环节不丢失、手机端判断题分支、面板可重建。 |
 
 ### 1.11.3
 

@@ -21,16 +21,18 @@ function check(label, actual, expected) {
 }
 
 // ==================== A. 题型识别 ====================
-// 需要把 TYPE_RULES 常量一起注入
+// 需要把 TYPE_RULES 一起注入（现在 TYPE_RULES 引用 QUESTION_BANK_UNSURE）
 const rulesMatch = src.match(/const TYPE_RULES = \[[\s\S]*?\n  \];/);
 if (!rulesMatch) {
   console.log('✗ 未找到 TYPE_RULES 定义');
   process.exit(1);
 }
 const code = [
+  "const QUESTION_BANK_UNSURE = '不确定';",
   rulesMatch[0],
   extractFunction(src, 'detectTypeFromText'),
-  'module.exports = { detectTypeFromText };'
+  extractFunction(src, 'xxtNormalizeType'),
+  'module.exports = { detectTypeFromText, xxtNormalizeType };'
 ].join('\n\n');
 const modulePath = path.join(__dirname, '.build-type.js');
 fs.writeFileSync(modulePath, code);
@@ -67,6 +69,38 @@ check('fill in the blank', M.detectTypeFromText('Fill in the blank'), '填空');
 check('简答题', M.detectTypeFromText('简答题'), '简答');
 check('论述题', M.detectTypeFromText('论述题'), '简答');
 check('名词解释', M.detectTypeFromText('名词解释'), '简答');
+check('案例分析（导入侧原先不认）', M.detectTypeFromText('案例分析题'), '简答');
+check('计算题（导入侧原先不认）', M.detectTypeFromText('计算题'), '简答');
+
+// --- 特殊题型：必须落到「待归类」，不能被宽泛的“选择/填空”吸走 ---
+// 实测「药物化学-练习题2」里的「三. 配比选择题」曾被误归单选，
+// 导致共用备选答案被当本题选项、5 个小题全丢。
+check('配比选择题', M.detectTypeFromText('三. 配比选择题（共4题）'), '不确定');
+check('配伍题', M.detectTypeFromText('配伍题'), '不确定');
+check('连线题', M.detectTypeFromText('连线题'), '不确定');
+check('匹配题', M.detectTypeFromText('匹配题'), '不确定');
+check('排序题', M.detectTypeFromText('排序题'), '不确定');
+check('程序设计题', M.detectTypeFromText('程序设计题'), '不确定');
+check('编程题', M.detectTypeFromText('编程题'), '不确定');
+check('完形填空（不能被“填空”吸走）', M.detectTypeFromText('完形填空'), '不确定');
+check('文件上传题', M.detectTypeFromText('文件上传题'), '不确定');
+check('语音题', M.detectTypeFromText('语音题'), '不确定');
+check('阅读理解', M.detectTypeFromText('阅读理解'), '不确定');
+check('英文 matching', M.detectTypeFromText('Matching'), '不确定');
+check('英文 ordering', M.detectTypeFromText('Ordering'), '不确定');
+check('英文 cloze', M.detectTypeFromText('Cloze'), '不确定');
+check('英文 programming', M.detectTypeFromText('Programming'), '不确定');
+
+// --- 词表收敛：导入侧与页面侧必须共用同一份 TYPE_RULES ---
+{
+  const norm = extractFunction(src, 'xxtNormalizeType');
+  check('导入侧 xxtNormalizeType 复用 detectTypeFromText', /detectTypeFromText\(/.test(norm), true);
+  check('导入侧不再自带硬编码词表', /多选\|多项选择/.test(norm), false);
+  // 导入侧大题标题（「三、计算题」）必须能被采纳，不再被当成题干
+  check('导入侧认计算题', M.xxtNormalizeType('三、计算题'), '简答');
+  check('导入侧认配比选择题', M.xxtNormalizeType('配比选择题'), '不确定');
+  check('导入侧未知文本返回空串', M.xxtNormalizeType('随便什么'), '');
+}
 
 // --- 边界 ---
 check('空串返回 null', M.detectTypeFromText(''), null);

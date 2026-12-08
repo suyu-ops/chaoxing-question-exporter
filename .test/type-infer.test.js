@@ -34,6 +34,7 @@ const code = [
   slotsMatch[0],
   'const QUESTION_BANK_SLOTS = [...QUESTION_BANK_TYPES, QUESTION_BANK_UNSURE];',
   rulesMatch[0],
+  extractFunctionOf(src, 'detectTypeFromText'),
   extractFunctionOf(src, 'xxtNormalizeType'),
   extractFunctionOf(src, 'xxtInferQuestionType'),
   'module.exports = { xxtInferQuestionType, QUESTION_BANK_UNSURE, QUESTION_BANK_SLOTS };'
@@ -162,6 +163,34 @@ const UNSURE = M.QUESTION_BANK_UNSURE;
   check('筛选支持待归类', src.includes('value="unsure"'), true);
   check('题库遍历用 SLOTS', src.includes('QUESTION_BANK_SLOTS.forEach(type => {'), true);
   check('导出时排除待归类', /导出时不带「待归类」/.test(src), true);
+
+  // ===== 待归类不被静默丢弃（回归）=====
+  // 载入面板 / 打开编辑器必须带上待归类，否则用户存的题一载入就消失。
+  check('buildExtractedDataFromBank 有 includeUnsure 参数',
+    /function buildExtractedDataFromBank\(bank, includeUnsure = false\)/.test(src), true);
+  check('载入面板时带上待归类', /buildExtractedDataFromBank\(bankOrData, true\)/.test(src), true);
+  check('打开编辑器时带上待归类', /buildExtractedDataFromBank\(bank, true\)/.test(src), true);
+  // 导出试卷仍默认排除（试卷需要明确题型分区）
+  check('导出试卷仍排除待归类', /const data = buildExtractedDataFromBank\(bank\);/.test(src), true);
+
+  // 合并去重索引必须覆盖待归类，否则重复提取会不断重复入库
+  check('合并去重索引覆盖待归类',
+    /QUESTION_BANK_SLOTS\.forEach\(type => \(target\.results\[type\] \|\| \[\]\)\.forEach\(question => seen\.set/.test(src), true);
+  check('createExtractedDataFromResults 默认顺序含待归类',
+    /\(typeOrder \|\| QUESTION_BANK_SLOTS\)\.forEach/.test(src), true);
+
+  // ===== 手机端判断题选项（回归）=====
+  // typeMap 给的是内部键 '判断'，旧实现写成 === '判断题' 永不成立
+  check('手机端判断题分支用内部键 判断', /else if \(sectionType === '判断'\) \{/.test(src), true);
+  check('手机端不再有 === 判断题 的死分支', /sectionType === '判断题'/.test(src), false);
+
+  // ===== 面板被删后能重建（回归）=====
+  // 旧实现 createPanel 里 disconnect() 后置 null，而挂载处又 if (observer) return，
+  // 面板一旦被页面脚本删掉就永久消失。
+  check('createPanel 不再断开 observer',
+    /if \(observer\) \{ observer\.disconnect\(\); observer = null; \}/.test(src), false);
+  check('observer 回调先检查面板是否存在',
+    /if \(document\.getElementById\('xxt-panel'\)\) return;\s*\n\s*if \(initTimer\) clearTimeout\(initTimer\);/.test(src), true);
 }
 
 fs.unlinkSync(modulePath);

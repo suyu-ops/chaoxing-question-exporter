@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.3
+// @version      1.11.4
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -27,6 +27,26 @@
 
 (function () {
   'use strict';
+
+  // ==================== 运行域白名单 ====================
+  // 脚本头里保留了 `@match *://*.edu.cn/*`（部分学校自建的学习通镜像确实跑在
+  // edu.cn 上），但这条通配会把它注入到全国所有高校的任意站点。@match 本身
+  // 无法表达「只允许学习通镜像」，所以在这里用运行时守卫收口：域名不在白名单
+  // 的 edu.cn 页面直接整体 return，不建面板、不监听、不注入任何样式。
+  // 属于 chaoxing.com / xuexitong.com 的页面一律放行（它们已在 @match 里精确声明）。
+  // 注意：这里刻意写成内联块而不是具名函数——声明顺序测试会扫描「加载期被调用
+  // 的顶层函数」的函数体，具名函数会让它把后面无关代码也算进来。
+  {
+    const allowedHostRe = /(^|\.)(chaoxing\.com|xuexitong\.com)$/i;
+    const eduMirrorHostRe = /(^|\.)(chaoxing|xuexitong|xxt|cx|mooc|learn)\d*\.edu\.cn$/i;
+    let currentHost = '';
+    try { currentHost = String(window.location.hostname || ''); } catch (e) { currentHost = ''; }
+    const hostAllowed = !currentHost
+      || allowedHostRe.test(currentHost)
+      || eduMirrorHostRe.test(currentHost);
+    if (!hostAllowed) return;
+  }
+
   /*
    * Embedded readable font-decoder dependencies (MIT):
    * Typr.js — Copyright (c) 2016 Photopea
@@ -2976,7 +2996,7 @@ Typr["U"] = {
 
   function emptyExtractResult() {
     return {
-      results: { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [] },
+      results: { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [], [QUESTION_BANK_UNSURE]: [] },
       typeOrder: [], wrongCount: 0, hasMyAnswer: false, hasCorrectAnswer: false
     };
   }
@@ -5619,13 +5639,18 @@ Typr["U"] = {
     return `${type}|${richContentIdentity(questionContent(question))}|${(question.options || []).map(option => richContentIdentity(optionContent(option))).join('|')}`;
   }
 
-  function buildExtractedDataFromBank(bank) {
+  // includeUnsure：是否带上「待归类」。
+  //   导出试卷（默认 false）：导出时不带「待归类」——试卷需要明确题型分区，
+  //   未归类题容易排到错误位置。
+  //   载入面板 / 打开编辑器（true）：必须带上，否则用户存进去的待归类题
+  //   一载入就消失了，在题库里也再也找不到。
+  function buildExtractedDataFromBank(bank, includeUnsure = false) {
     const normalized = normalizeQuestionBank(bank);
-    // 导出时不带「待归类」：试卷需要明确题型分区，未归类题容易排到错误位置。
-    const results = Object.fromEntries(QUESTION_BANK_TYPES.map(type => [type, (normalized.results[type] || []).map(question => ({ ...question }))]));
+    const slots = includeUnsure ? QUESTION_BANK_SLOTS : QUESTION_BANK_TYPES;
+    const results = Object.fromEntries(slots.map(type => [type, (normalized.results[type] || []).map(question => ({ ...question }))]));
     const data = {
       title: normalized.name,
-      typeOrder: normalized.typeOrder.filter(type => QUESTION_BANK_TYPES.includes(type)),
+      typeOrder: normalized.typeOrder.filter(type => slots.includes(type)),
       results,
       text: '', textWithAnswers: '', textWrong: '', textMD: '',
       textWithAnswersMD: '', textWrongMD: ''
@@ -5636,7 +5661,9 @@ Typr["U"] = {
   function mergeExtractedDataIntoBank(bank, data) {
     const target = normalizeQuestionBank(bank);
     const seen = new Map();
-    QUESTION_BANK_TYPES.forEach(type => (target.results[type] || []).forEach(question => seen.set(bankQuestionIdentity(type, question), question)));
+    // 去重索引必须覆盖待归类：否则重复提取同一份待归类题时，
+    // 它们不在 seen 里 → 每次都当新题入库 → 题库里的待归类题不断重复。
+    QUESTION_BANK_SLOTS.forEach(type => (target.results[type] || []).forEach(question => seen.set(bankQuestionIdentity(type, question), question)));
     let added = 0, skipped = 0, answersFilled = 0;
     Object.entries((data && data.results) || {}).forEach(([type, questions]) => {
       if (!QUESTION_BANK_SLOTS.includes(type)) return;
@@ -5668,7 +5695,9 @@ Typr["U"] = {
   function createExtractedDataFromResults(results, typeOrder, title) {
     const data = { title: title || '学习通题库', results: {}, typeOrder: [] };
     QUESTION_BANK_SLOTS.forEach(type => { data.results[type] = Array.isArray(results && results[type]) ? results[type] : []; });
-    (typeOrder || QUESTION_BANK_TYPES).forEach(type => {
+    // 默认顺序用 SLOTS：批量提取的 chapterData 没有显式 typeOrder 时，
+    // 待归类题不能被丢掉。
+    (typeOrder || QUESTION_BANK_SLOTS).forEach(type => {
       if (data.results[type] && data.results[type].length && !data.typeOrder.includes(type)) data.typeOrder.push(type);
     });
     return refreshExtractedOutputCache(data);
@@ -5691,12 +5720,9 @@ Typr["U"] = {
   function xxtNormalizeType(value) {
     const text = String(value || '');
     if (!text) return '';
-    if (/多选|多项选择|不定项|multiple/i.test(text)) return '多选';
-    if (/判断|正误|是非|true.?false/i.test(text)) return '判断';
-    if (/填空|fill.?blank/i.test(text)) return '填空';
-    if (/简答|问答|论述|名词解释|essay|subjective/i.test(text)) return '简答';
-    if (/单选|单项选择|选择|single.?choice/i.test(text)) return '单选';
-    return '';
+    // 与页面侧共用同一份 TYPE_RULES，避免两边词表漂移
+    // （此前导入侧缺「案例分析」「计算题」，导致大题标题被当成题干）。
+    return detectTypeFromText(text) || '';
   }
 
   // 动态加载外部脚本（PDF 解析库按需加载，避免每次开页面都下载）。
@@ -5729,7 +5755,13 @@ Typr["U"] = {
     let current = null;
 
     const sectionRe = /^[\s#*>*_\-]*[一二三四五六七八九十]+\s*[、.．)]\s*(.{0,24}?题)\s*(?:[（(]\s*共\s*\d+\s*题[）)])?\s*[:：]?$/;
-    const typeTagRe = /[【\[（(]\s*(单项选择|多项选择|不定项选择|单选|多选|判断|填空|简答|问答|论述|名词解释)\s*题?\s*[】\]）)]/;
+    // 题型标签词表从 TYPE_RULES 派生，避免与页面侧词表漂移。
+    // 取每条规则的文字分支（非英文）拼成可选词组。
+    const typeTagWords = Array.from(new Set(
+      TYPE_RULES.map(rule => (rule.test.source.match(/[一-龥]+/g) || []).join('|'))
+        .filter(Boolean)
+    )).join('|');
+    const typeTagRe = new RegExp('[【\\[（(]\\s*(' + typeTagWords + ')\\s*题?\\s*[】\\]）)]');
     const numberRe = /^[\s#*>*_\-]*(\d{1,4})\s*[、.．)]\s*(.*)$/;
     const answerRe = /^[\s*_>*\-]*(?:参考答案|正确答案|标准答案|答案)\s*[：:]\s*[*_\s]*(.*)$/;
     const analysisRe = /^[\s*_>*\-]*(?:答案解析|试题解析|题目解析|解析|分析)\s*[：:]\s*[*_\s]*(.*)$/;
@@ -6979,6 +7011,18 @@ Typr["U"] = {
   // 这正是用户反馈「多选和判断都被识别成单选」的根因之一。
   // 这里改为按「长词优先」的有序规则逐条判定，宽泛词放最后。
   const TYPE_RULES = [
+    // 配比/连线/匹配类：学习通自己的大题名就叫「配比选择题」，里面含「选择」，
+    // 必须排在单选之前单独识别，否则会被宽泛的“选择”当成单选。
+    // 这类题页面结构特殊（共用备选答案 + 多个小题），归入待归类由用户处理。
+    { test: /配比选择|配比题|配伍|连线|匹配题|matching/i, type: QUESTION_BANK_UNSURE },
+    // 排序题
+    { test: /排序题|排序|ordering/i, type: QUESTION_BANK_UNSURE },
+    // 程序设计/编程题
+    { test: /程序设计|编程题|编程|programming|coding/i, type: QUESTION_BANK_UNSURE },
+    // 完形填空：形式上是填空，但带选项，答案不是纯文本
+    { test: /完形填空|完型填空|cloze/i, type: QUESTION_BANK_UNSURE },
+    // 文件上传/语音/阅读理解：无法从页面可靠还原
+    { test: /文件上传|上传题|语音题|听力|阅读理解|reading\s*comprehension/i, type: QUESTION_BANK_UNSURE },
     // 多选题的各种写法
     { test: /多项选择|多选|不定项|multiple[\s_-]*choice|checkbox/i, type: '多选' },
     // 判断题的各种写法
@@ -6987,7 +7031,7 @@ Typr["U"] = {
     { test: /填空|fill[\s_-]*(?:in[\s_-]*)?(?:the[\s_-]*)?blank/i, type: '填空' },
     // 简答类
     { test: /简答|问答|论述|名词解释|案例分析|计算题|essay|subjective/i, type: '简答' },
-    // 单选类（含宽泛的“选择题”，必须放最后）
+    // 单选类（必须放最后：包含宽泛的“选择”）
     { test: /单项选择|单选|选择|single[\s_-]*choice|radio/i, type: '单选' }
   ];
 
@@ -7008,6 +7052,13 @@ Typr["U"] = {
     return null;
   }
 
+  // 页面提取链路的兜底槽：识别不出题型时不再静默丢题，而是归入「待归类」。
+  // 注意 detectTypeFromText 必须继续对无关文本返回 null（多个回归用例依赖它），
+  // 所以兜底只在这一层做，页面各分支统一调用 resolveExtractType。
+  function resolveExtractType(text) {
+    return detectTypeFromText(text) || QUESTION_BANK_UNSURE;
+  }
+
   // 兼容随堂练习不同版本的题型属性命名。
   function questionAttributeText(el) {
     if (!el || !el.getAttribute) return '';
@@ -7018,11 +7069,13 @@ Typr["U"] = {
     return names.map(name => el.getAttribute(name) || '').filter(Boolean).join(' ');
   }
 
-  function findQuestionType(question, stemEl) {
-    if (!question) return null;
+  // 返回能识别出题型的原始文本（而不是题型本身），供调用方统一走
+  // resolveExtractType 兜底；都没有命中时返回空串。
+  function findQuestionTypeText(question, stemEl) {
+    if (!question) return '';
 
-    const attrType = detectTypeFromText(questionAttributeText(question));
-    if (attrType) return attrType;
+    const attrText = questionAttributeText(question);
+    if (detectTypeFromText(attrText)) return attrText;
 
     const typeSelectors = [
       '.newZy_TItle', '.questionType', '.question_type', '.typeName',
@@ -7030,17 +7083,16 @@ Typr["U"] = {
     ];
     for (const selector of typeSelectors) {
       const typeEl = question.querySelector(selector);
-      const type = typeEl && detectTypeFromText(typeEl.textContent || '');
-      if (type) return type;
+      const text = typeEl ? (typeEl.textContent || '') : '';
+      if (detectTypeFromText(text)) return text;
     }
 
     // 有些随堂练习把“【单选题】”直接放在题干前面。
     const ownText = question.textContent || '';
-    const ownType = detectTypeFromText(ownText);
-    if (ownType) return ownType;
+    if (detectTypeFromText(ownText)) return ownText;
     if (stemEl) {
-      const stemType = detectTypeFromText(stemEl.textContent || '');
-      if (stemType) return stemType;
+      const stemText = stemEl.textContent || '';
+      if (detectTypeFromText(stemText)) return stemText;
     }
 
     // 题型标题可能是题目容器的前一个兄弟节点。
@@ -7050,11 +7102,14 @@ Typr["U"] = {
       for (let count = 0; previous && count < 3; count++, previous = previous.previousElementSibling) {
         const text = previous.textContent || '';
         if (!/(题|选择|判断|填空|问答|论述)/.test(text)) continue;
-        const type = detectTypeFromText(text);
-        if (type) return type;
+        if (detectTypeFromText(text)) return text;
       }
     }
-    return null;
+    return '';
+  }
+
+  function findQuestionType(question, stemEl) {
+    return detectTypeFromText(findQuestionTypeText(question, stemEl)) || null;
   }
 
   function findQuestionStemElement(question) {
@@ -7590,7 +7645,7 @@ Typr["U"] = {
       if (!strippedType) {
         const before = part.text;
         // 剥离已知题型标签（支持圆括号、方头括号、半角括号），避免误伤选项字母
-        part.text = part.text.replace(/^\s*[［\[（【(](单选题|多选题|填空题|判断题|简答题|论述题|问答题|选择题)[］\]）】)]\s*/, '');
+        part.text = part.text.replace(/^\s*[［\[（【(](单选题|多选题|填空题|判断题|简答题|论述题|问答题|选择题|配比选择题|配伍题|连线题|匹配题|排序题|程序设计题|编程题|完形填空题|名词解释题|案例分析题|计算题)[［\]）】)]\s*/, '');
         if (part.text !== before || part.text.trim()) strippedType = true;
       }
     }
@@ -7824,11 +7879,16 @@ Typr["U"] = {
 
   function isDataAnswerWrong(q, qtype) {
     applyScoreDerivedAnswer(q);
+    // 页面判题图标优先于一切推断：满分/半对/错题在页面上是明确的。
+    // 之前只靠 wrongByScore 与字符串比对，导致「半对」（部分小题答对）
+    // 的题被拆成小题后逐个判错，虚高错题数。
+    if (q.judgeState === 'right' || q.judgeState === 'partial') return false;
+    if (q.judgeState === 'wrong') return true;
     if (q.wrongByScore) return true;
     if (qtype === '简答' || !q.myAnswer) return false;
     const correct = richTextOnly(answerContent(q));
     if (!correct) return false;
-    return !answersEqual(q.myAnswer, correct, qtype);
+    return !answersEqual(q.myAnswer, correct, qtype, (q.options || []).map(option => optionContent(option)));
   }
 
   function recalculateExtractedMeta(data) {
@@ -7914,9 +7974,98 @@ Typr["U"] = {
     return null;
   }
 
+  // 配比选择题（B 型题）：一整块里含「共用备选答案」+ 多个小题，
+  // 小题在 .B_stem > .order_answer，答案在 dl.mark_sort 的 dd 里。
+  // 页面结构实测（药物化学-练习题2）：
+  //   <h3 class="mark_name">113. <span class="colorShallow">(配比选择题)</span>
+  //       <span class="qtContent">【配比选择题】</span></h3>
+  //   <div class="mark_item">
+  //     <p class="B-info qtDetail">(1)-(5) 题共用备选答案：</p>
+  //     <ul class="mark_letter qtDetail"><li>A. 地西泮</li>…</ul>
+  //     <div class="B_stem qtDetail"><div class="order_answer">(1) 【单选题】…</div>…</div>
+  //     <div class="mark_answer"><div class="mark_key"><dl class="mark_sort">
+  //       <dd class="colorDeep"><p class="B_daan stuAnswerContent"><span>(1)A</span>…</p></dd>
+  //       <dd class="colorGreen"><p class="B_daan rightAnswerContent"><span>(1)A</span>…</p></dd>
+  // 旧实现只抓 .mark_letter，把共用备选答案当成本题选项，5 个小题全丢。
+  function isMatchingQuestion(qLi) {
+    if (!qLi || !qLi.querySelector) return false;
+    if (qLi.querySelector('.B_stem .order_answer, .order_answer')) return true;
+    return !!qLi.querySelector('dl.mark_sort');
+  }
+
+  // 共用备选答案（A. 地西泮 …）。直接复用 li 解析，保留富文本图片。
+  function extractSharedAnswerOptions(qLi) {
+    const scope = qLi.querySelector('.B_stem') ? qLi : qLi;
+    const list = scope.querySelector('.mark_letter');
+    if (!list) return [];
+    const options = [];
+    const seen = new Set();
+    Array.from(list.querySelectorAll('li')).forEach((li, index) => {
+      if (seen.has(li)) return;
+      seen.add(li);
+      const parsed = extractOptionFromLegacyLi(li, options.length);
+      if (!parsed || !/^[A-H]$/i.test(parsed.letter || '')) return;
+      parsed.letter = parsed.letter.toUpperCase();
+      options.push(parsed);
+    });
+    return options.sort((a, b) => a.letter.localeCompare(b.letter));
+  }
+
+  // 小题列表：(1) 【单选题】…。剥掉题号和题型标签，只留真正题干。
+  // 注意 stemContent 也必须存剥离后的版本：导出与编辑器都优先读
+  // stemContent（questionContent），只剥 stem 会让前缀重新出现在导出里。
+  function extractMatchingSubQuestions(qLi) {
+    const nodes = Array.from(qLi.querySelectorAll('.B_stem .order_answer, .order_answer'));
+    const subs = [];
+    const seen = new Set();
+    nodes.forEach(node => {
+      if (seen.has(node)) return;
+      seen.add(node);
+      const raw = stripQuestionPrefix(extractRichContent(node));
+      if (!hasRichContent(raw)) return;
+      const rawText = formatRichForText(raw).replace(/\s+/g, ' ').trim();
+      if (!rawText) return;
+      const orderMatch = rawText.match(/^\s*[（(]?(\d{1,3})[)）]?\s*/);
+      // 小题自带【单选题】标签：它不是大题题型，剥掉后题干才是可用的。
+      const cleaned = normalizeRichContent((raw || []).map(part => part.type === 'text'
+        ? {
+            ...part,
+            text: part.text
+              .replace(/^\s*[（(]?\d{1,3}[)）]?\s*/, '')
+              .replace(/^\s*[［\[（【(][^］\]）】)]{1,12}[］\]）】)]\s*/, '')
+          }
+        : part));
+      if (!hasRichContent(cleaned)) return;
+      subs.push({
+        order: orderMatch ? Number(orderMatch[1]) : subs.length + 1,
+        stem: formatRichForText(cleaned).replace(/\s+/g, ' ').trim(),
+        stemContent: cleaned
+      });
+    });
+    return subs;
+  }
+
+  // 配比题答案：我的/正确各一组 (1)A (2)C …
+  function extractMatchingAnswers(qLi, label) {
+    const cls = label === 'correct' ? '.colorGreen' : '.colorDeep';
+    const root = qLi.querySelector('dl.mark_sort');
+    if (!root) return '';
+    const dd = root.querySelector(`dd${cls} p.B_daan`) || root.querySelector(`dd${cls}`);
+    if (!dd) return '';
+    const spans = Array.from(dd.querySelectorAll('span'));
+    const parts = spans.length
+      ? spans.map(span => (span.textContent || '').replace(/\s+/g, '').trim()).filter(Boolean)
+      : [(dd.textContent || '').replace(/^(?:我的答案|正确答案)\s*[：:]?/, '').replace(/\s+/g, ' ').trim()];
+    return parts.join(' ');
+  }
+
   // 兼容已完成考试的新版阅卷页：该页面通常用 .Zy_ulTop > li，
   // 而不是旧版限定的 .Zy_ulTop.qtDetail > li。
   function extractChoiceOptions(qDiv) {
+    // 配比题：.mark_letter 里是共用备选答案，不是本题选项；
+    // 真正的题目在 .order_answer。这里直接返回空，由配比分支自己处理，
+    // 避免把共用答案当成选项输出。
+    if (isMatchingQuestion(qDiv)) return [];
     const options = [];
     const seenNodes = new Set();
     const byLetter = new Map();
@@ -7953,6 +8102,12 @@ Typr["U"] = {
   }
 
   function extractMyAnswer(qLi, qtype) {
+    // 配比选择题：答案是 dl.mark_sort > dd.colorDeep > p.B_daan 里的
+    // 一组 (1)A (2)C …，不在 .mark_key .stuAnswerContent 里。
+    if (isMatchingQuestion(qLi)) {
+      const matching = extractMatchingAnswers(qLi, 'my');
+      if (matching) return matching;
+    }
     const markAnswer = qLi.querySelector('.mark_answer');
     if (markAnswer) {
       // 单选/多选/判断：从 .mark_key 中提取
@@ -7988,31 +8143,62 @@ Typr["U"] = {
       : normalized;
   }
 
+  // 判断题答案归一。注意：页面上判断题的选项就是「A. 对 / B. 错」，
+  // 答案写成字母时必须先换成对/错，否则 normalizeJudgementAnswer 认不出
+  // 字母 → answersEqual 判不等 → 明明答对的题被误标成错题。
+  const JUDGE_TRUE_WORDS = /^(?:√|✓|对|正确|true|t|yes|是|真)$/i;
+  const JUDGE_FALSE_WORDS = /^(?:×|✕|✖|✗|错|错误|不正确|false|f|no|否|假)$/i;
+
   function normalizeJudgementAnswer(answer) {
     const normalized = normalizeAnswerText(answer).replace(/[。.!！]/g, '');
-    if (/^(?:√|✓|对|正确|true|t|yes|是)$/i.test(normalized)) return 'true';
-    if (/^(?:×|✕|✖|错|错误|不正确|false|f|no|否)$/i.test(normalized)) return 'false';
+    if (JUDGE_TRUE_WORDS.test(normalized)) return 'true';
+    if (JUDGE_FALSE_WORDS.test(normalized)) return 'false';
     return normalized;
   }
 
-  function answersEqual(myAnswer, correctAnswer, qtype) {
+  // 判断题字母答案 → 对/错。优先读页面选项文本（「A. 正确」），选项拿不到时
+  // 退到常见的 A=对 / B=错 约定。只用于比对，不改写用户可见的答案文本。
+  function judgementAnswerFromLetter(answer, options) {
+    const letter = String(answer || '').trim().toUpperCase();
+    if (!/^[A-H]$/.test(letter)) return '';
+    const fromOptions = xxtJudgeAnswerFromLetter(letter, options);
+    if (fromOptions) return fromOptions;
+    // 没有选项文本时按通用约定推断：A/第一个为对，B/第二个为错。
+    return letter === 'A' ? '对' : letter === 'B' ? '错' : '';
+  }
+
+  function answersEqual(myAnswer, correctAnswer, qtype, options) {
     if (qtype === '单选' || qtype === '多选') {
       return normalizeChoiceAnswer(myAnswer) === normalizeChoiceAnswer(correctAnswer);
     }
     if (qtype === '判断') {
-      return normalizeJudgementAnswer(myAnswer) === normalizeJudgementAnswer(correctAnswer);
+      const my = judgementAnswerFromLetter(myAnswer, options) || myAnswer;
+      const right = judgementAnswerFromLetter(correctAnswer, options) || correctAnswer;
+      return normalizeJudgementAnswer(my) === normalizeJudgementAnswer(right);
     }
     return normalizeAnswerText(myAnswer) === normalizeAnswerText(correctAnswer);
+  }
+
+  // 读取页面给出的判题状态图标：right（全对）/ partial（半对）/ wrong（错）。
+  // 只读 class，不依赖图标文本，避免把“√”之类的字符当状态。
+  function readJudgeState(qRoot) {
+    if (!qRoot || !qRoot.querySelector) return '';
+    if (qRoot.querySelector('.marking_bandui, [class*="marking_bandui"], .icon-bandui, [class*="icon-bandui"]')) return 'partial';
+    if (qRoot.querySelector('.marking_dui, [class*="marking_dui"], .icon-dui, [class*="icon-dui"], .rightIcon, .answerRight, .icon-right')) return 'right';
+    if (qRoot.querySelector('.marking_cuo, [class*="marking_cuo"], .icon-cuo, [class*="icon-cuo"], .wrongIcon, .answerWrong, .icon-wrong')) return 'wrong';
+    return '';
   }
 
   function isAnswerWrong(qLi, myAnswer, correctAnswer, qtype) {
     if (qtype === '简答') return false; // 简答题不纳入错题统计
     if (!myAnswer) return false; // 没有我的答案，不算错题
-    // 优先使用页面明确给出的判题状态，避免填空题同义答案等被字符串比较误判
-    if (qLi.querySelector('.marking_dui, [class*="marking_dui"], .icon-dui, [class*="icon-dui"], .rightIcon, .answerRight, .icon-right')) return false;
-    if (qLi.querySelector('.marking_cuo, [class*="marking_cuo"], .icon-cuo, [class*="icon-cuo"], .wrongIcon, .answerWrong, .icon-wrong')) return true;
+    // 优先使用页面明确给出的判题状态，避免填空题同义答案等被字符串比较误判。
+    // 半对（marking_bandui）是独立图标，不归入错题。
+    const judgeState = readJudgeState(qLi);
+    if (judgeState === 'right' || judgeState === 'partial') return false;
+    if (judgeState === 'wrong') return true;
     if (!correctAnswer) return false;
-    return !answersEqual(myAnswer, correctAnswer, qtype);
+    return !answersEqual(myAnswer, correctAnswer, qtype, qLi ? Array.from(qLi.querySelectorAll('.mark_letter li, .answerBg, .answer_bg')).map(el => el.textContent || '') : undefined);
   }
 
   // Fisher-Yates 洗牌算法，同类型题目内部打乱
@@ -8192,8 +8378,12 @@ Typr["U"] = {
     ].filter(Boolean);
     const titleText = titleCandidates.map(el => (el.textContent || '').replace(/\s+/g, ' ').trim()).join(' ');
     let maxScore = null;
+    // 题型名后的分值：「（单选题，2.0分）」「配比选择题 0.7分」等。
+    // 词表必须覆盖配比/配伍/连线/排序等特殊题型，否则这类题的满分
+    // 拿不到 → wrongByScore 永远算不出 → 错题统计漏判。
+    const scoreTypeNames = '单选题|多选题|填空题|判断题|简答题|论述题|问答题|配比选择题|配比题|配伍题|连线题|匹配题|排序题|程序设计题|编程题|完形填空题|名词解释题|案例分析题|计算题|选择题';
     const titleMatch = titleText.match(/[（(][^）)]*?(\d+(?:\.\d+)?)\s*分\s*[）)]/)
-      || titleText.match(/(?:单选题|多选题|填空题|判断题|简答题|论述题|问答题)[^\d]{0,12}(\d+(?:\.\d+)?)\s*分/);
+      || titleText.match(new RegExp('(?:' + scoreTypeNames + ')[^\\d]{0,12}(\\d+(?:\\.\\d+)?)\\s*分'));
     if (titleMatch) maxScore = toScoreNumber(titleMatch[1]);
 
     const scoreSelectors = [
@@ -8233,6 +8423,9 @@ Typr["U"] = {
     const scoreInfo = extractQuestionScoreInfo(questionEl, titleEl);
     if (toScoreNumber(q.score) === null) q.score = scoreInfo.score;
     if (toScoreNumber(q.maxScore) === null) q.maxScore = scoreInfo.maxScore;
+    // 判题图标在这里统一读取，所有分支（阅卷页/随堂练习/章节测验/作业详情/
+    // 配比题）都自动获得「图标优先于字符串比对」的行为。
+    if (!q.judgeState) q.judgeState = readJudgeState(questionEl);
     return applyScoreDerivedAnswer(q);
   }
 
@@ -8307,7 +8500,7 @@ Typr["U"] = {
     );
     if (!questionEls.length) return null;
 
-    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [] };
+    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [], [QUESTION_BANK_UNSURE]: [] };
     const typeOrder = [];
     let wrongCount = 0;
     let hasMyAnswer = false;
@@ -8317,8 +8510,8 @@ Typr["U"] = {
       const titleEl = questionEl.querySelector('.seeTitle, .question-title, .titleBox');
       if (!titleEl) return;
       const titleText = (titleEl.textContent || '').replace(/\s+/g, ' ').trim();
-      const qtype = detectTypeFromText(titleText) || findQuestionType(questionEl, titleEl);
-      if (!qtype || !results[qtype]) return;
+      const qtype = resolveExtractType(`${titleText} ${findQuestionTypeText(questionEl, titleEl)}`);
+      if (!results[qtype]) return;
       if (!typeOrder.includes(qtype)) typeOrder.push(qtype);
 
       const stemSource = titleEl.querySelector('.ql-editor') || titleEl;
@@ -8350,19 +8543,57 @@ Typr["U"] = {
 
   // 随堂练习 answerQuestion2 页面：题号、题型和题干在同一标题行，选项是普通 li。
   function extractFromQuizPracticeRoot(root) {
-    const typePattern = /^(?:[［\[【(（][^］\]】)）]{1,12}[］\]】)）]|(?:单项选择|多项选择|不定项选择|单选题|多选题|选择题|填空题|判断题|简答题|论述题|问答题|是非题|正误题)题?)$/;
+    // 分区标题词表从 TYPE_RULES 派生，并保留“纯括号短标签”这一通用形式。
+    // 另外必须允许真实页面的完整大题标题：「一. 单选题（共83题，50.3分）」
+    // 「三. 配比选择题（共4题，2.8分）」。只认裸题型词会把这些标题全部漏掉，
+    // 导致整个分区识别不出来。
+    const typeWords = Array.from(new Set(
+      TYPE_RULES.map(rule => (rule.test.source.match(/[一-龥]+/g) || []).join('|'))
+        .filter(Boolean)
+    )).join('|');
+    const typePattern = new RegExp(
+      '^(?:'
+      // 纯括号短标签：【单选题】 / (判断题)
+      + '[［\\[【(（][^］\\]】)）]{1,12}[］\\]】)）]'
+      // 完整大题标题：一. 单选题（共83题，50.3分） / 二、多项选择题（共5题）
+      + '|[一二三四五六七八九十]+\\s*[、.．)）]\\s*(?:' + typeWords + ')题?'
+        + '(?:\\s*[（(]\\s*共\\s*\\d+\\s*题(?:\\s*[,，]\\s*\\d+(?:\\.\\d+)?\\s*分)?\\s*[）)])?'
+      // 裸题型词：单选题 / 配比选择题
+      + '|(?:' + typeWords + ')题?'
+      + ')$'
+    );
     // 单题容器：作业作答（dowork）、作业详情（view）、考试等页面里，
     // 每题标题都会带一个「（简答题）」这样的题型小标签。
     // 分区标题绝不可能出现在单题容器内部——若不做这个排除，324 题的
     // 作业页会被当成 324 个「题型分区」，Range 从本题的题型标签一路截到
     // 下一题的题型标签，把答题框和下一题题号都卷进题干。
+    //
+    // 注意：作业详情页的大题标题（.type_tit）本身就挂在 .mark_item 里，
+    // 而 .mark_item 也在下面这个选择器里。用 closest() 会把祖先也算上，
+    // 于是分区标题被自己的祖先排除掉 → typeElements 为 0 → 整个
+    // 配比/判断分区都识别不出来。所以必须区分「容器自身」与「容器内部」：
+    // 标题只要不是单题容器（.questionLi 等）的后代就算合法。
     const QUESTION_CONTAINER_SELECTOR = [
       '.questionLi', '.TiMu', '.mark_item', '.u-questionItem',
       '.questionItem', '.question-item', '.exam-question',
       '[data-question-id]', '[data-question-type]'
     ].join(', ');
+    // 只排除真正的单题容器：.mark_item 是分区容器，不能当单题。
+    const SINGLE_QUESTION_SELECTOR = [
+      '.questionLi', '.TiMu', '.u-questionItem',
+      '.questionItem', '.question-item', '.exam-question',
+      '[data-question-id]', '[data-question-type]'
+    ].join(', ');
     const insideQuestionContainer = el => {
-      try { return !!(el.closest && el.closest(QUESTION_CONTAINER_SELECTOR)); } catch (e) { return false; }
+      if (!el || !el.closest) return false;
+      // .mark_item 作为分区容器不能排除，否则它里面的 .type_tit 会被误杀。
+      try {
+        const container = el.closest(QUESTION_CONTAINER_SELECTOR);
+        if (!container) return false;
+        if (container.matches && container.matches(SINGLE_QUESTION_SELECTOR)) return true;
+        // 命中的是 .mark_item：只有当它嵌在单题容器里（配比题内部块）才算内部。
+        return !!(container.closest && container.closest(SINGLE_QUESTION_SELECTOR));
+      } catch (e) { return false; }
     };
     const typePredicate = el => {
       // 表单控件（下拉 option 等）不可能是题型分区标题，直接排除。
@@ -8385,7 +8616,7 @@ Typr["U"] = {
     const typeElements = pageElements.filter(el => looksLikeTypeLabel(el) && typePredicate(el));
     if (typeElements.length === 0) return null;
 
-    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [] };
+    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [], [QUESTION_BANK_UNSURE]: [] };
     const typeOrder = [];
     let wrongCount = 0;
     let hasMyAnswer = false;
@@ -8438,8 +8669,8 @@ Typr["U"] = {
       const typeIndex = elementIndex.get(typeEl);
       const nextType = typeElements[index + 1] || null;
       const nextTypeIndex = nextType ? elementIndex.get(nextType) : submitIndex;
-      const sectionType = detectTypeFromText(typeEl.textContent || '');
-      if (!sectionType) return;
+      const sectionType = resolveExtractType(typeEl.textContent || '');
+      if (!results[sectionType]) return;
       if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
 
       // 题号是题型标签前最近的纯数字标题；优先从同一标题行的兄弟节点读取。
@@ -8551,15 +8782,16 @@ Typr["U"] = {
       xxtPageQueryAll(root, selector).forEach(question => {
         if (seen.has(question)) return;
         const stemEl = findQuestionStemElement(question);
-        const type = findQuestionType(question, stemEl);
-        if (!stemEl || !type) return;
+        // 题型识别失败不再丢题：统一落到「待归类」槽，由用户/AI 后续归类。
+        const type = resolveExtractType(findQuestionTypeText(question, stemEl));
+        if (!stemEl) return;
         seen.add(question);
         questions.push({ question, stemEl, type });
       });
     });
     if (questions.length === 0) return null;
 
-    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [] };
+    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [], [QUESTION_BANK_UNSURE]: [] };
     const typeOrder = [];
     let wrongCount = 0;
     let hasMyAnswer = false;
@@ -8622,7 +8854,7 @@ Typr["U"] = {
     // 使用题库内部统一的类型键（而不是页面显示的“单选题”等标签），
     // 否则批量结果合并时会被 QUESTION_BANK_TYPES 过滤掉。
     const typeMap = { '0': '单选', '1': '多选', '2': '填空', '3': '判断' };
-    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [] };
+    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [], [QUESTION_BANK_UNSURE]: [] };
     const typeOrder = [];
     let wrongCount = 0;
     let hasMyAnswer = false;
@@ -8632,8 +8864,8 @@ Typr["U"] = {
       if (!title) return;
       const inputs = Array.from(question.querySelectorAll('input[id*="answertype"], input[name*="answertype"]'));
       const typeValue = inputs.map(input => input.value || input.getAttribute('value')).find(value => typeMap[String(value)] !== undefined);
-      const sectionType = typeMap[String(typeValue)] || detectTypeFromText(title.textContent || '');
-      if (!sectionType || !results[sectionType]) return;
+      const sectionType = typeMap[String(typeValue)] || resolveExtractType(title.textContent || '');
+      if (!results[sectionType]) return;
       if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
       const stemContent = stripQuestionPrefix(extractRichContent(title));
       if (!hasRichContent(stemContent)) return;
@@ -8648,7 +8880,9 @@ Typr["U"] = {
           const text = richTextOnly(parsed.content);
           return text || hasRichContent(parsed.content) ? { letter, text, content: parsed.content } : null;
         }).filter(Boolean).filter((item, itemIndex, list) => list.findIndex(other => other.letter === item.letter) === itemIndex);
-      } else if (sectionType === '判断题') {
+      } else if (sectionType === '判断') {
+        // typeMap 给的是内部键 '判断'，不是页面文案 '判断题'。
+        // 旧实现写成 === '判断题' 永不成立，手机端判断题选项恒为空。
         options = [{ letter: 'A', text: '对', content: [{ type: 'text', text: '对' }] }, { letter: 'B', text: '错', content: [{ type: 'text', text: '错' }] }];
       }
       const correctAnswerContent = extractCorrectAnswerContent(question);
@@ -8682,7 +8916,7 @@ Typr["U"] = {
     }
     if (areas.length === 0) return null;
 
-    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [] };
+    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [], [QUESTION_BANK_UNSURE]: [] };
     const typeOrder = [];
     let wrongCount = 0;
     let hasAnyMyAnswer = false;
@@ -8760,9 +8994,9 @@ Typr["U"] = {
         const typeLabel = qtContent.querySelector('.newZy_TItle');
         // 部分新版章节测验不再使用 .newZy_TItle，题型以“【单选题】”
         // 等文本直接写在题干中；此时从整个题干识别。
-        sectionType = detectTypeFromText(`${typeLabel ? typeLabel.textContent : ''} ${qtContent.textContent || ''}`);
+        sectionType = resolveExtractType(`${typeLabel ? typeLabel.textContent : ''} ${qtContent.textContent || ''}`);
       }
-      if (!sectionType) return;
+      if (!results[sectionType]) return;
       if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
 
       // 已完成考试的新版阅卷页常为 .Zy_ulTop > li，旧版才带 qtDetail。
@@ -8832,7 +9066,7 @@ Typr["U"] = {
       if (practiceResult) return practiceResult;
     }
 
-    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [] };
+    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [], [QUESTION_BANK_UNSURE]: [] };
     const typeOrder = [];
 
     // 优先 .mark_item 结构（带答案的作业详情页）
@@ -8842,15 +9076,58 @@ Typr["U"] = {
       let hasCorrectAnswer = false;
 
       markItems.forEach(markItem => {
+        // 缺少题型标题的块（如配比选择题的「共用备选答案」说明块）不再整块丢弃：
+        // 没有 questionLi 时本就不会产出题目，有则逐题走待归类兜底。
         const typeTit = markItem.querySelector('.type_tit');
-        if (!typeTit) return;
-        const sectionType = detectTypeFromText(typeTit.textContent || '');
-        if (!sectionType) return;
+        const sectionType = resolveExtractType(typeTit ? typeTit.textContent || '' : (markItem.textContent || '').slice(0, 60));
 
         if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
 
         const questionLis = markItem.querySelectorAll('.questionLi');
         questionLis.forEach(qLi => {
+          // 配比选择题：整块只有一句「【配比选择题】」，真正的小题在
+          // .B_stem > .order_answer。旧实现把共用备选答案当本题选项、
+          // 5 个小题全丢。改为逐小题展开，每小题带共用选项和各自的答案。
+          if (isMatchingQuestion(qLi)) {
+            const sharedOptions = extractSharedAnswerOptions(qLi);
+            const subQuestions = extractMatchingSubQuestions(qLi);
+            if (!subQuestions.length) return;
+            const myAnswerText = extractMatchingAnswers(qLi, 'my');
+            const correctAnswerText = extractMatchingAnswers(qLi, 'correct');
+            if (myAnswerText) hasAnyMyAnswer = true;
+            if (correctAnswerText) hasCorrectAnswer = true;
+
+            // 逐小题比对：(1)A vs (1)A
+            const pickOrder = (text, order) => {
+              const m = String(text || '').match(new RegExp('[（(]?\\s*' + order + '\\s*[)）]?\\s*([A-H])', 'i'));
+              return m ? m[1].toUpperCase() : '';
+            };
+            // 整块一个判题图标：全对/半对/错题。半对不逐小题算错。
+            const groupJudge = readJudgeState(qLi);
+
+            subQuestions.forEach((sub, subIndex) => {
+              const subMy = pickOrder(myAnswerText, sub.order);
+              const subCorrect = pickOrder(correctAnswerText, sub.order);
+              const subWrong = !!(subMy && subCorrect && subMy !== subCorrect);
+              const data = {
+                stem: sub.stem, stemContent: sub.stemContent,
+                options: sharedOptions.map(option => ({ ...option })),
+                correctAnswer: subCorrect,
+                correctAnswerContent: subCorrect ? [{ type: 'text', text: subCorrect }] : [],
+                myAnswer: subMy, isWrong: false,
+                // 半对时整块不算错题：按页面图标走，不逐小题判错。
+                judgeState: groupJudge === 'partial' ? 'right' : groupJudge,
+                matchingGroup: { order: sub.order, index: subIndex + 1, total: subQuestions.length },
+                matchingAnswers: { mine: myAnswerText, correct: correctAnswerText }
+              };
+              applyQuestionScoreInfo(data, qLi, qLi.querySelector('.mark_name'));
+              data.isWrong = subWrong;
+              if (subWrong) wrongCount++;
+              results[sectionType].push(data);
+            });
+            return;
+          }
+
           const qtContent = qLi.querySelector('.qtContent');
           if (!qtContent) return;
           // 富文本提取题干
@@ -8890,8 +9167,8 @@ Typr["U"] = {
       questionLis.forEach(qLi => {
         const stemEl = findQuestionStemElement(qLi);
         const typeName = `${questionAttributeText(qLi)} ${qLi.getAttribute('typeName') || ''}`;
-        const sectionType = detectTypeFromText(typeName) || findQuestionType(qLi, stemEl);
-        if (!sectionType) return;
+        const sectionType = resolveExtractType(`${typeName} ${findQuestionTypeText(qLi, stemEl)}`);
+        if (!results[sectionType]) return;
 
         if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
 
@@ -8969,9 +9246,9 @@ Typr["U"] = {
   function formatOutput(results, typeOrder, withAnswers = false, withExplanation = false) {
     const typeLabels = {
       '单选': '单选题', '多选': '多选题', '填空': '填空题',
-      '判断': '判断题', '简答': '简答题',
+      '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题',
     };
-    const typeNumbers = ['一', '二', '三', '四', '五', '六'];
+    const typeNumbers = ['一', '二', '三', '四', '五', '六', '七'];
 
     let output = '';
     let globalNum = 0;
@@ -9009,8 +9286,8 @@ Typr["U"] = {
   }
 
   function formatAnswersTXT(results, typeOrder) {
-    const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题' };
-    const typeNumbers = ['一', '二', '三', '四', '五', '六'];
+    const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
+    const typeNumbers = ['一', '二', '三', '四', '五', '六', '七'];
 
     let output = '';
     let globalNum = 0;
@@ -9071,9 +9348,9 @@ Typr["U"] = {
   function formatOutputMD(results, typeOrder, withAnswers = false, withExplanation = false) {
     const typeLabels = {
       '单选': '单选题', '多选': '多选题', '填空': '填空题',
-      '判断': '判断题', '简答': '简答题',
+      '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题',
     };
-    const typeNumbers = ['一', '二', '三', '四', '五', '六'];
+    const typeNumbers = ['一', '二', '三', '四', '五', '六', '七'];
 
     let output = '';
     let globalNum = 0;
@@ -9118,7 +9395,7 @@ Typr["U"] = {
     for (const qtype of typeOrder) {
       const questions = results[qtype];
       if (!questions || questions.length === 0) continue;
-      const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题' };
+      const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
       output += `**${typeLabels[qtype]}**\n\n`;
       for (const q of questions) {
         globalNum++;
@@ -9180,7 +9457,8 @@ Typr["U"] = {
   }
 
   function buildPdfHTML(results, typeOrder, title, withAnswers, withWrong, withExplanation = false) {
-    const typeHeaders = { '单选': '一、单项选择题', '多选': '二、多项选择题', '填空': '三、填空题', '判断': '四、判断题', '简答': '五、简答题' };
+    const typeHeaders = { '单选': '一、单项选择题', '多选': '二、多项选择题', '填空': '三、填空题', '判断': '四、判断题', '简答': '五、简答题', [QUESTION_BANK_UNSURE]: '六、待归类题' };
+    // 待归类分区不套用固定序号，避免与上面五个固定大题号冲突。
     let globalNum = 0;
     let html = `<div class="xxt-pdf-page"><h1>${pdfEscape(title || '学习通题目')}</h1>`;
     for (const qtype of typeOrder || []) {
@@ -9638,11 +9916,11 @@ Typr["U"] = {
     const typeHeaders = {
       '单选': '一、单项选择题', '多选': '二、多项选择题',
       '填空': '三、填空题', '判断': '四、判断题',
-      '简答': '五、简答题',
+      '简答': '五、简答题', [QUESTION_BANK_UNSURE]: '六、待归类题',
     };
     const bankTypeLabels = {
       '单选': '【单选题】', '多选': '【多选题】', '填空': '【填空题】',
-      '判断': '【判断题】', '简答': '【简答题】',
+      '判断': '【判断题】', '简答': '【简答题】', [QUESTION_BANK_UNSURE]: '【待归类题】',
     };
     const imageUrls = new Set();
     let questionCount = 0;
@@ -10007,12 +10285,12 @@ Typr["U"] = {
     const typeHeaders = {
       '单选': '一、单项选择题', '多选': '二、多项选择题',
       '填空': '三、填空题', '判断': '四、判断题',
-      '简答': '五、简答题',
+      '简答': '五、简答题', [QUESTION_BANK_UNSURE]: '六、待归类题',
     };
 
     const bankTypeLabels = {
       '单选': '【单选题】', '多选': '【多选题】', '填空': '【填空题】',
-      '判断': '【判断题】', '简答': '【简答题】',
+      '判断': '【判断题】', '简答': '【简答题】', [QUESTION_BANK_UNSURE]: '【待归类题】',
     };
 
     // 题库导入格式：生成学习通智能导入兼容的 Word 文档
@@ -10030,7 +10308,7 @@ Typr["U"] = {
         const questions = results[qtype];
         if (!questions || questions.length === 0) continue;
 
-        const prefix = bankTypeLabels[qtype];
+        const prefix = bankTypeLabels[qtype] || '【待归类题】';
 
         for (const q of questions) {
           qNum++;
@@ -10447,7 +10725,11 @@ Typr["U"] = {
     if (document.getElementById('xxt-panel')) return;
 
     _creatingPanel = true;
-    if (observer) { observer.disconnect(); observer = null; }
+    // 不断开 observer：面板被页面脚本删掉后，observer 仍然存活才能重建。
+    // 旧实现在这里 disconnect() 并置 null，而末尾挂载处又写 `if (observer) return;`，
+    // 两者叠加导致面板一旦被删就永久消失。
+    // 只把待执行的重建定时器清掉，避免自己触发的变更又排队一次。
+    if (initTimer) { clearTimeout(initTimer); initTimer = null; }
 
     const panel = document.createElement('div');
     panel.id = 'xxt-panel';
@@ -13828,7 +14110,7 @@ Typr["U"] = {
 
     function loadBankIntoPanel(bankOrData) {
       if (!bankOrData) return;
-      extractedData = bankOrData.results ? (bankOrData.title ? refreshExtractedOutputCache(bankOrData) : buildExtractedDataFromBank(bankOrData)) : buildExtractedDataFromBank(bankOrData);
+      extractedData = bankOrData.results ? (bankOrData.title ? refreshExtractedOutputCache(bankOrData) : buildExtractedDataFromBank(bankOrData, true)) : buildExtractedDataFromBank(bankOrData, true);
       resetExportQuestionSelection();
       renderStats(els); updateFilename(els); els.result.classList.remove('xxt-hidden'); syncExtractionOptionState(extractedData);
       els.btnExtract.textContent = '重新提取';
@@ -13841,7 +14123,7 @@ Typr["U"] = {
       const isSingleQuestion = QUESTION_BANK_TYPES.includes(type) && Number.isInteger(index) && bank.results[type] && bank.results[type][index];
       const data = isSingleQuestion
         ? createExtractedDataFromResults({ [type]: [bank.results[type][index]] }, [type], `${bank.name}-${type}`)
-        : buildExtractedDataFromBank(bank);
+        : buildExtractedDataFromBank(bank, true);
       const session = isSingleQuestion
         ? { kind: 'bankQuestion', bankId: bank.id, bankName: bank.name, type, index }
         : { kind: 'bank', bankId: bank.id, bankName: bank.name };
@@ -14200,7 +14482,7 @@ Typr["U"] = {
     let editorSession = { kind: 'extracted' };
     // 声明提前：renderEditor 可能在任何时机被首次调用，提前到模组开头避免 TDZ。
     const editorAiRun = { running: false, stopped: false, total: 0, done: 0, changed: 0, failed: 0, skipped: 0 };
-    const editorTypeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题' };
+    const editorTypeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
     editorList.addEventListener('change', event => {
       if (event.target && event.target.classList.contains('xxt-editor-select')) updateEditorSelectionUI();
     });
@@ -14290,11 +14572,13 @@ Typr["U"] = {
         return;
       }
       // 编辑使用副本，点击取消不会改变当前导出结果。
+      // 用 QUESTION_BANK_SLOTS（含待归类）而不是 QUESTION_BANK_TYPES：
+      // 否则打开编辑器再保存，待归类题会被静默清空。
       const rawDraft = JSON.parse(JSON.stringify((data && data.results) || {}));
-      editorDraft = Object.fromEntries(QUESTION_BANK_TYPES.map(type => [
+      editorDraft = Object.fromEntries(QUESTION_BANK_SLOTS.map(type => [
         type, Array.isArray(rawDraft[type]) ? rawDraft[type].filter(Boolean) : []
       ]));
-      const typeOrder = (data.typeOrder || QUESTION_BANK_TYPES).filter(type => editorDraft[type] && editorDraft[type].length);
+      const typeOrder = (data.typeOrder || QUESTION_BANK_SLOTS).filter(type => editorDraft[type] && editorDraft[type].length);
       if (session.kind === 'extracted') {
         const toolbar = document.createElement('div');
         toolbar.id = 'xxt-editor-selection-toolbar';
@@ -14721,7 +15005,7 @@ Typr["U"] = {
           const confidence = Number(card.dataset.aiConfidence);
           if (Number.isFinite(confidence)) q.aiConfidence = confidence;
         }
-        if (QUESTION_BANK_TYPES.includes(qtype)) {
+        if (QUESTION_BANK_SLOTS.includes(qtype)) {
           nextResults[qtype].push(q);
           const select = card.querySelector('.xxt-editor-select');
           if (editorSession.kind === 'extracted' && select && select.checked) {
@@ -14730,7 +15014,7 @@ Typr["U"] = {
           }
         }
       });
-      const nextTypeOrder = QUESTION_BANK_TYPES.filter(type => nextResults[type].length);
+      const nextTypeOrder = QUESTION_BANK_SLOTS.filter(type => nextResults[type].length);
       const savedCount = nextTypeOrder.reduce((sum, type) => sum + nextResults[type].length, 0);
       if (editorSession.kind === 'bank' || editorSession.kind === 'bankQuestion' || editorSession.kind === 'bankNewQuestion') {
         const state = loadQuestionBankState();
@@ -14741,7 +15025,7 @@ Typr["U"] = {
           const replacement = (nextResults[type] || [])[0];
           if (replacement) target.results[type][editorSession.index] = normalizeBankQuestion(replacement);
           else target.results[type].splice(editorSession.index, 1);
-          target.typeOrder = QUESTION_BANK_TYPES.filter(item => (target.results[item] || []).length);
+          target.typeOrder = QUESTION_BANK_SLOTS.filter(item => (target.results[item] || []).length);
         } else if (editorSession.kind === 'bankNewQuestion') {
           const type = editorSession.type;
           const replacement = normalizeBankQuestion((nextResults[type] || [])[0]);
@@ -14753,8 +15037,12 @@ Typr["U"] = {
           target.results[type].push(replacement);
           if (!target.typeOrder.includes(type)) target.typeOrder.push(type);
         } else {
-          target.results = normalizeQuestionBank({ ...target, results: nextResults, typeOrder: nextTypeOrder }).results;
-          target.typeOrder = QUESTION_BANK_TYPES.filter(type => target.results[type].length);
+          // 整库保存：待归类题在编辑器里不可改题型，但绝不能被这次保存清空。
+          const keptUnsure = (target.results[QUESTION_BANK_UNSURE] || []).slice();
+          const merged = normalizeQuestionBank({ ...target, results: nextResults, typeOrder: nextTypeOrder });
+          target.results = merged.results;
+          target.results[QUESTION_BANK_UNSURE] = keptUnsure;
+          target.typeOrder = QUESTION_BANK_SLOTS.filter(type => target.results[type].length);
         }
         target.updatedAt = new Date().toISOString();
         try {
@@ -15278,7 +15566,7 @@ Typr["U"] = {
       const start = page * chunkSize;
       html = `<pre class="xxt-preview-code">${previewEscapeHtml(lines.slice(start, start + chunkSize).join('\n'))}</pre>`;
     } else {
-      const labels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题' };
+      const labels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
       html = `<div class="xxt-preview-document">${page === 0 ? `<h1>${previewEscapeHtml(data.title || '学习通题目')}</h1>` : ''}`;
       let lastType = '';
       current.forEach(item => {
@@ -15397,7 +15685,7 @@ Typr["U"] = {
   }
 
   function renderStats(els) {
-    const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题' };
+    const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类' };
     const order = extractedData.typeOrder || Object.keys(typeLabels);
     let html = '';
     for (const key of order) {
@@ -15583,6 +15871,8 @@ Typr["U"] = {
     withDocumentBody(body => {
       if (observer) return;
       observer = new MutationObserver(() => {
+        // 面板被页面脚本删掉（学习通切页时常见）时重建；已存在则跳过。
+        if (document.getElementById('xxt-panel')) return;
         if (initTimer) clearTimeout(initTimer);
         initTimer = setTimeout(createPanel, 500);
       });
