@@ -7869,6 +7869,12 @@ Typr["U"] = {
       // 保留来源供内部判断：满分时是已确认答案，其他情况是可编辑的我的作答。
       q.correctAnswerSource = q.fullScoreByScore ? 'full-score' : 'my-answer-editable';
     }
+    // 配比题已经逐小题从 dl.mark_sort 取到了真实正确答案，
+    // 绝不能被上面的「用我的答案顶替」逻辑覆盖或污染。
+    if (q.matchingGroup && q.correctAnswer) {
+      q.correctAnswerSource = 'page-matching';
+      q.correctAnswerContent = [{ type: 'text', text: q.correctAnswer }];
+    }
     return q;
   }
 
@@ -9081,7 +9087,11 @@ Typr["U"] = {
         const typeTit = markItem.querySelector('.type_tit');
         const sectionType = resolveExtractType(typeTit ? typeTit.textContent || '' : (markItem.textContent || '').slice(0, 60));
 
-        if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
+        // 注意：不在这里 push typeOrder。真实页面有 8 个 .mark_item（配比题内部
+        // 还嵌 4 个无 type_tit 的嵌套块），每个块都 push 会把待归类重复推到
+        // 判断题之前，造成「六、待归类题」排在「四、判断题」前面。
+        // 改为真正产出题目时才登记。
+        let pushedType = false;
 
         const questionLis = markItem.querySelectorAll('.questionLi');
         questionLis.forEach(qLi => {
@@ -9123,6 +9133,8 @@ Typr["U"] = {
               applyQuestionScoreInfo(data, qLi, qLi.querySelector('.mark_name'));
               data.isWrong = subWrong;
               if (subWrong) wrongCount++;
+              if (!pushedType && !typeOrder.includes(sectionType)) typeOrder.push(sectionType);
+              pushedType = true;
               results[sectionType].push(data);
             });
             return;
@@ -9154,6 +9166,8 @@ Typr["U"] = {
           if (hasRichContent(answerContent(data))) hasCorrectAnswer = true;
           if (wrong) wrongCount++;
 
+          if (!pushedType && !typeOrder.includes(sectionType)) typeOrder.push(sectionType);
+          pushedType = true;
           results[sectionType].push(data);
         });
       });
@@ -9456,9 +9470,32 @@ Typr["U"] = {
     }).join('');
   }
 
+  // 大题标题按 typeOrder 实际出现顺序动态编号。
+  // 旧实现把序号写死在映射里（单选=一、多选=二、填空=三、判断=四、简答=五），
+  // 作业里缺某个题型时就跳号；本次实测直接导出「一、二、六、四」——「六」在「四」之前。
+  // 这里统一按实际出现顺序编号，与 TXT/MD 导出的行为一致。
+  const SECTION_NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  const SECTION_TYPE_NAMES = {
+    '单选': '单项选择题', '多选': '多项选择题', '填空': '填空题',
+    '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题'
+  };
+  // 返回 { [qtype]: '一、单项选择题' }，只包含实际有题的题型。
+  function buildSectionHeaders(results, typeOrder) {
+    const headers = {};
+    let index = 0;
+    (typeOrder || []).forEach(qtype => {
+      const questions = results && results[qtype];
+      if (!Array.isArray(questions) || questions.length === 0) return;
+      const numeral = SECTION_NUMERALS[index] || String(index + 1);
+      const name = SECTION_TYPE_NAMES[qtype] || qtype;
+      headers[qtype] = `${numeral}、${name}`;
+      index++;
+    });
+    return headers;
+  }
+
   function buildPdfHTML(results, typeOrder, title, withAnswers, withWrong, withExplanation = false) {
-    const typeHeaders = { '单选': '一、单项选择题', '多选': '二、多项选择题', '填空': '三、填空题', '判断': '四、判断题', '简答': '五、简答题', [QUESTION_BANK_UNSURE]: '六、待归类题' };
-    // 待归类分区不套用固定序号，避免与上面五个固定大题号冲突。
+    const typeHeaders = buildSectionHeaders(results, typeOrder);
     let globalNum = 0;
     let html = `<div class="xxt-pdf-page"><h1>${pdfEscape(title || '学习通题目')}</h1>`;
     for (const qtype of typeOrder || []) {
@@ -9913,11 +9950,7 @@ Typr["U"] = {
     const stage = (name, extra = {}) => {
       if (typeof markStage === 'function') markStage(name, extra);
     };
-    const typeHeaders = {
-      '单选': '一、单项选择题', '多选': '二、多项选择题',
-      '填空': '三、填空题', '判断': '四、判断题',
-      '简答': '五、简答题', [QUESTION_BANK_UNSURE]: '六、待归类题',
-    };
+    const typeHeaders = buildSectionHeaders(results, typeOrder);
     const bankTypeLabels = {
       '单选': '【单选题】', '多选': '【多选题】', '填空': '【填空题】',
       '判断': '【判断题】', '简答': '【简答题】', [QUESTION_BANK_UNSURE]: '【待归类题】',
@@ -10054,13 +10087,17 @@ Typr["U"] = {
           for (const question of questions) {
             questionNumber++;
             const stem = questionContent(question);
-            if (qtype === '单选' || qtype === '多选') {
+            // 「有选项就输出选项」优先于按题型的分支：待归类槽里的题
+            // （配比小题等）也带共用备选答案，旧实现只认单选/多选，
+            // 待归类题全部走 else 分支只输出题干，选项全丢。
+            const questionOptions = question.options || [];
+            const hasOptions = questionOptions.length > 0;
+            if (qtype === '单选' || qtype === '多选' || hasOptions) {
               children.push(nativeDocxParagraph(await richRuns(stem, `${questionNumber}. `, { size: 24 }), { after: 40 }));
-              const options = question.options || [];
-              if (options.length) {
+              if (hasOptions) {
                 // 与 PDF 一致：每个选项单独一行并向内缩进；不再将短选项硬拼成左右两列，
                 // 避免在 Word/WPS 中出现截图里那种过宽、错行的选项布局。
-                for (const option of options) {
+                for (const option of questionOptions) {
                   children.push(nativeDocxParagraph(
                     await richRuns(optionContent(option), `${option.letter || ''}. `, { size: 24 }),
                     { after: 40, leftIndent: 500 }
@@ -10089,7 +10126,7 @@ Typr["U"] = {
               const answerRuns = hasContent(answerRich)
                 ? await richRuns(answerRich, '', { size: 24, color: '16A34A' })
                 : [nativeDocxTextRun(unavailableCorrectAnswerText(question), { size: 24, color: '16A34A' })];
-              const answerIndent = (qtype === '单选' || qtype === '多选') ? 500 : 0;
+              const answerIndent = (qtype === '单选' || qtype === '多选' || hasOptions) ? 500 : 0;
               children.push(nativeDocxParagraph([
                 nativeDocxTextRun('答案：', { size: 24, bold: true, color: '16A34A' }),
                 ...answerRuns
@@ -10100,7 +10137,7 @@ Typr["U"] = {
             if (withExplanation) {
               const explanation = questionExplanationText(question);
               if (explanation) {
-                const answerIndent = (qtype === '单选' || qtype === '多选') ? 500 : 0;
+                const answerIndent = (qtype === '单选' || qtype === '多选' || hasOptions) ? 500 : 0;
                 children.push(nativeDocxParagraph([
                   nativeDocxTextRun('解析：', { size: 22, bold: true, color: '2563EB' }),
                   nativeDocxTextRun(explanation, { size: 22, color: '2563EB' })
@@ -10282,11 +10319,7 @@ Typr["U"] = {
       }
     };
 
-    const typeHeaders = {
-      '单选': '一、单项选择题', '多选': '二、多项选择题',
-      '填空': '三、填空题', '判断': '四、判断题',
-      '简答': '五、简答题', [QUESTION_BANK_UNSURE]: '六、待归类题',
-    };
+    const typeHeaders = buildSectionHeaders(results, typeOrder);
 
     const bankTypeLabels = {
       '单选': '【单选题】', '多选': '【多选题】', '填空': '【填空题】',
@@ -10420,13 +10453,17 @@ Typr["U"] = {
       for (const q of questions) {
         qNum++;
         const stemContent = questionContent(q);
+        // 「有选项就输出选项」优先于按题型的分支：待归类槽里的题（配比小题等）
+        // 也带共用备选答案，旧实现只认单选/多选，待归类题选项全丢。
+        const questionOptions = q.options || [];
+        const hasOptions = questionOptions.length > 0;
 
-        if (qtype === '单选' || qtype === '多选') {
+        if (qtype === '单选' || qtype === '多选' || hasOptions) {
           children.push(new Paragraph({
             children: await buildRichRuns(stemContent, `${qNum}. `),
             spacing: { after: 40 }
           }));
-          const options = q.options || [];
+          const options = questionOptions;
           if (options.length > 0) {
             const maxLen = Math.max(...options.map(o => (o.text || '').length));
             const useVertical = maxLen > 25;
@@ -13317,7 +13354,9 @@ Typr["U"] = {
         actionButton.textContent = format === 'pdf' ? '生成中...' : '导出中...';
       }
       try {
-        const data = buildExtractedDataFromBank(bank);
+        // 题库导出必须带上待归类：用户存进题库的题不该在导出时消失。
+        // （面板直接导出走的是 extractedData，不经过这里，不受影响。）
+        const data = buildExtractedDataFromBank(bank, true);
         const isBankImport = format === 'word' && !!(els.chkBankImport && els.chkBankImport.checked);
         const withAnswers = options.withAnswers != null
           ? !!options.withAnswers

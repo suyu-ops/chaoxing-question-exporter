@@ -11,8 +11,8 @@
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
 <a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.4-7c3aed.svg" alt="Version 1.11.4"></a>
-<img src="https://img.shields.io/badge/lines-15883-6366f1.svg" alt="15883 lines">
-<img src="https://img.shields.io/badge/assertions-521-059669.svg" alt="521 assertions">
+<img src="https://img.shields.io/badge/lines-15922-6366f1.svg" alt="15922 lines">
+<img src="https://img.shields.io/badge/assertions-533-059669.svg" alt="533 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
 
 <br>
@@ -71,9 +71,9 @@
 
 | 指标 | 数值 | 说明 |
 | --- | ---: | --- |
-| 脚本行数 | **15,883** | 单文件，无构建步骤、无打包工具、无 `package.json` |
-| 文件体积 | **781 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
-| 回归断言 | **521** | 24 个测试文件，覆盖从解析到 UI 的全链路 |
+| 脚本行数 | **15,922** | 单文件，无构建步骤、无打包工具、无 `package.json` |
+| 文件体积 | **783 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
+| 回归断言 | **533** | 25 个测试文件，覆盖从解析到 UI 的全链路 |
 | 导出格式 | **5** | DOCX / PDF / Markdown / TXT / JSON 备份 |
 | 导入格式 | **5** | JSON / TXT / Markdown（`.md`、`.markdown`）/ DOCX / PDF |
 | 题型分区 | **6** | 单选 / 多选 / 填空 / 判断 / 简答 / 待归类 |

@@ -170,8 +170,11 @@ const UNSURE = M.QUESTION_BANK_UNSURE;
     /function buildExtractedDataFromBank\(bank, includeUnsure = false\)/.test(src), true);
   check('载入面板时带上待归类', /buildExtractedDataFromBank\(bankOrData, true\)/.test(src), true);
   check('打开编辑器时带上待归类', /buildExtractedDataFromBank\(bank, true\)/.test(src), true);
-  // 导出试卷仍默认排除（试卷需要明确题型分区）
-  check('导出试卷仍排除待归类', /const data = buildExtractedDataFromBank\(bank\);/.test(src), true);
+  // 题库导出也带上待归类：用户存进题库的题不该在导出时消失。
+  // （面板直接导出走 extractedData，不经过 buildExtractedDataFromBank。）
+  check('题库导出带上待归类', /buildExtractedDataFromBank\(bank, true\)/.test(src), true);
+  check('buildExtractedDataFromBank 默认仍排除待归类',
+    /function buildExtractedDataFromBank\(bank, includeUnsure = false\)/.test(src), true);
 
   // 合并去重索引必须覆盖待归类，否则重复提取会不断重复入库
   check('合并去重索引覆盖待归类',
