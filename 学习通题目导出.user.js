@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.6
+// @version      1.11.7
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -9164,7 +9164,11 @@ Typr["U"] = {
             return;
           }
 
-          const qtContent = qLi.querySelector('.qtContent');
+          // 题干容器：作业详情页（work/view）是 .qtContent；但作业预览页
+          // （work/preview）没有这个元素，题干直接写在 h3.mark_name 里。
+          // 旧实现写死 .qtContent，预览页 25 道题全部在下一行被丢弃。
+          // 回退到 findQuestionStemElement（它首选 .mark_name）即可兼容两种结构。
+          const qtContent = qLi.querySelector('.qtContent') || findQuestionStemElement(qLi);
           if (!qtContent) return;
           // 富文本提取题干
           const stemContent = stripQuestionPrefix(extractRichContent(qtContent));
@@ -15332,6 +15336,20 @@ Typr["U"] = {
         if (hasQuestions(topResult)) {
           extracted = topResult;
         } else {
+          // 顶层没有题目：等 iframe 回传。但页面里根本没有题目 iframe 时
+          // （作业预览页等），等满 12 秒必然超时，用户看到的是长时间转圈。
+          // 先短等一次并复检（兼容 iframe 稍后才插入的 SPA 页面），
+          // 仍无题目 iframe 就直接失败，不再白等。
+          if (!hasQuestionIframe) {
+            await new Promise(resolve => setTimeout(resolve, 800));
+            if (generation !== extractionGeneration) return;
+            if (!pageHasQuestionIframe()) {
+              showStatus(els, '未在当前页面识别到题目，请确认已进入作业/测验页面后重试', 'warn');
+              els.btnExtract.disabled = false;
+              els.btnExtract.textContent = '提取本页题目';
+              return;
+            }
+          }
           window.__xxt_iframe_data = null;
           window.__xxt_iframe_context = null;
           window.__xxt_navigation_started_at = Date.now();

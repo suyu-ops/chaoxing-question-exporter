@@ -10,9 +10,9 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.6-7c3aed.svg" alt="Version 1.11.6"></a>
-<img src="https://img.shields.io/badge/lines-15959-6366f1.svg" alt="15959 lines">
-<img src="https://img.shields.io/badge/assertions-546-059669.svg" alt="546 assertions">
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.7-7c3aed.svg" alt="Version 1.11.7"></a>
+<img src="https://img.shields.io/badge/lines-15977-6366f1.svg" alt="15977 lines">
+<img src="https://img.shields.io/badge/assertions-571-059669.svg" alt="571 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
 
 <br>
@@ -71,9 +71,9 @@
 
 | 指标 | 数值 | 说明 |
 | --- | ---: | --- |
-| 脚本行数 | **15,959** | 单文件，无构建步骤、无打包工具、无 `package.json` |
-| 文件体积 | **786 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
-| 回归断言 | **546** | 26 个测试文件，覆盖从解析到 UI 的全链路 |
+| 脚本行数 | **15,977** | 单文件，无构建步骤、无打包工具、无 `package.json` |
+| 文件体积 | **787 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
+| 回归断言 | **571** | 27 个测试文件，覆盖从解析到 UI 的全链路 |
 | 导出格式 | **5** | DOCX / PDF / Markdown / TXT / JSON 备份 |
 | 导入格式 | **5** | JSON / TXT / Markdown（`.md`、`.markdown`）/ DOCX / PDF |
 | 题型分区 | **6** | 单选 / 多选 / 填空 / 判断 / 简答 / 待归类 |
@@ -379,12 +379,13 @@
 
 ## 📝 更新日志
 
-版本号对应脚本头部的 `@version`。当前版本 **1.11.6**。
+版本号对应脚本头部的 `@version`。当前版本 **1.11.7**。
 
 ### 版本总览
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [1.11.7](#1117) | 修复 | 作业预览页（work/preview）提取不到题目：题干写在 h3.mark_name 里、无 .qtContent，25 道题全部被丢弃；无题目 iframe 时不再白等 12 秒 |
 | [1.11.6](#1116) | 修复 | 刚进页面立刻点提取提取不到：作业详情页无题目 iframe 时不再被 6 秒导航保护跳过 |
 | [1.11.5](#1115) | 修复 | 导出文档大题跳号（一/二/六/四）；配比小题丢共用选项；题库导出丢 20 道配比题；配比题答案被「我的答案」顶替；分区顺序错乱 |
 | [1.11.4](#1114) | 修复 · 改进 | 配比选择题逐小题展开；提取链路静默丢题（未知题型归入待归类）；判断题字母答案误标错题；题型词表收敛；手机端判断题选项恒为空；载入题库丢待归类；面板被删不再重建；edu.cn 注入范围收口 |
@@ -402,6 +403,14 @@
 | [1.8.0](#180) | 新增 | 题库多格式导入导出；AI 补答案与纠错审核 |
 | [1.7.23](#1723) | 修复 | 增加 xuexitong.com 域名匹配 |
 | 1.7.x 及更早 | 基础 | 题目提取、题型分区、富文本、多格式导出、错题、独立题库、暗色模式等 |
+
+### 1.11.7
+
+| 类型 | 内容 |
+| --- | --- |
+| 修复 | **作业预览页（`work/preview`）提取不到题目**：用户反馈静电场选择题（25 题）页面点「提取本页题目」后一直卡在「页面正在加载，正在识别题目…」，等了十几秒也没识别到。根因是 mark_item 分支写死 `qLi.querySelector('.qtContent')`、找不到就 `return`，而预览页的题干直接写在 `h3.mark_name` 里、没有 `.qtContent` —— 25 道题全部在这一行被丢弃，`extractFromRoot` 返回空。现在 `.qtContent` 缺失时回退到 `findQuestionStemElement(qLi)`（首选 `.mark_name`），兼容 `work/view` 与 `work/preview` 两种结构。 |
+| 修复 | **页面没有题目 iframe 时白等 12 秒**：顶层提取为空后一律进入 `waitForFreshIframeQuestions(generation, 12000)`，但作业预览页这类页面根本没有题目 iframe，等满 12 秒必然超时，用户看到的是长时间转圈。现在无题目 iframe 时先短等 800ms 复检一次（兼容 iframe 稍后才插入的 SPA 页面），仍无则直接提示「未在当前页面识别到题目，请确认已进入作业/测验页面后重试」。实测预览页提取耗时从 12 秒降到 2.5 秒。 |
+| 新增 | 回归用例 `work-preview.test.js`（25 条），fixture 用用户提供的真实预览页 HTML：验证 25 道单选全部提取、题干剥掉题号与 `(单选题)` 标签、每题 4 个选项、预览页未批阅故答案为空、耗时不白等。 |
 
 ### 1.11.6
 
