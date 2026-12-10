@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.5
+// @version      1.11.6
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -8221,6 +8221,30 @@ Typr["U"] = {
     return shuffled;
   }
 
+  // 页面里是否存在「承载题目」的 iframe（随堂练习/章节测验/学生学习页）。
+  // 同源 iframe 直接看内部是否已有题目容器；跨域 iframe 读不到 document，
+  // 但只要它的 src 指向题目页就同样算（跨域 iframe 靠 postMessage 回传）。
+  // 作业详情页 / 已批阅考试页的题目在顶层 DOM，没有这类 iframe。
+  const QUESTION_IFRAME_HINT = /answerQuestion|quiz|mooc2\/work|exam|test/i;
+  function pageHasQuestionIframe() {
+    const iframes = Array.from(document.querySelectorAll('iframe'));
+    for (const iframe of iframes) {
+      if (isXxtOwnUiElement(iframe)) continue;
+      let doc = null;
+      try { doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document); } catch (e) { doc = null; }
+      if (doc) {
+        // 同源：内部已有题目容器就算
+        try {
+          if (doc.querySelector('.questionLi, .TiMu, .aiArea, .mark_item, .u-questionItem, .questionItem, .Py-mian1')) return true;
+        } catch (e) { /* 读不到就当作跨域处理 */ }
+      }
+      // 跨域或内部还没渲染：看 src 是否像题目页
+      const src = String(iframe.getAttribute('src') || '');
+      if (src && QUESTION_IFRAME_HINT.test(src)) return true;
+    }
+    return false;
+  }
+
   function extract(options) {
     const preferIframe = !!(options && options.preferIframe);
 
@@ -15290,8 +15314,21 @@ Typr["U"] = {
         await prepareFontCipherDecoder(document);
         // 手动提取时优先读取当前题目页；若题目位于跨域/嵌套 iframe，
         // 再请求 iframe 回传并等待本次页面的新结果。
+        //
+        // 导航保护窗口（6 秒）是为了随堂练习/章节测验：那些页面的题目在 iframe
+        // 里，切换后顶层 DOM 可能还残留上一份题目，直接读会把旧题当新题。
+        // 但作业详情页/已批阅考试页的题目就在顶层 DOM 里，页面里根本没有题目
+        // iframe——旧实现在窗口期内一律返回空结果，用户刚进页面就点提取会白等
+        // 12 秒最后被告知「题目仍在加载」。
+        //
+        // 所以这里区分两种情况：
+        //   - 页面存在题目 iframe → 保留原有保护，避免读到切换前的旧题；
+        //   - 页面没有题目 iframe → 无条件先读顶层 DOM，窗口期不再跳过。
         const navigationPending = Date.now() - (window.__xxt_navigation_started_at || 0) < 6000;
-        const topResult = navigationPending ? emptyExtractResult() : extractFromRoot(document);
+        const hasQuestionIframe = pageHasQuestionIframe();
+        const topResult = (navigationPending && hasQuestionIframe)
+          ? emptyExtractResult()
+          : extractFromRoot(document);
         if (hasQuestions(topResult)) {
           extracted = topResult;
         } else {
