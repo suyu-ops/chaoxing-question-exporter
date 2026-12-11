@@ -5,3 +5,6 @@ package.json
 
 # 测试临时产物
 .test/.build-*.js
+
+# 真实页面 fixture（2MB+，仅本地验证用）
+.test/_live500/

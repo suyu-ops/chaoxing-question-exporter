@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.7
+// @version      1.11.8
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -2897,6 +2897,9 @@ Typr["U"] = {
   window.__xxt_last_iframe_source = null;
   window.__xxt_last_navigation_source = null;
   window.__xxt_navigation_serial = 0;
+  // 自动提取的调度入口。由 createPanel 内部赋值（需要访问面板状态与按钮）；
+  // 未赋值时（脚本尚未创建面板）收到 iframe 消息就什么都不做。
+  window.__xxt_schedule_auto_extract = null;
   // 页面/任务切换时由顶层窗口设置，负责清空面板中的旧结果
   window.__xxt_reset_extraction = null;
 
@@ -2971,6 +2974,11 @@ Typr["U"] = {
     window.__xxt_last_iframe_context = { ...window.__xxt_iframe_context };
     window.__xxt_last_iframe_message_at = Date.now();
     window.__xxt_last_iframe_signature = messageSignature;
+    // 收到新题目后自动提取（默认开启）。由 createPanel 内的调度函数去抖执行，
+    // 这里只负责通知，避免顶层 message 监听器与面板状态耦合。
+    if (typeof window.__xxt_schedule_auto_extract === 'function') {
+      try { window.__xxt_schedule_auto_extract(400); } catch (err) {}
+    }
   });
 
   // 向当前文档下所有 iframe 请求重新提取。跨域 iframe 不能直接读取 DOM，
@@ -4867,6 +4875,7 @@ Typr["U"] = {
       bankImport: false
     },
     enableDrag: true,          // 所有脚本浮窗拖拽，默认开启
+    autoExtract: true,         // 识别到题目自动提取，默认开启
     rememberPanelPosition: true, // 记住所有窗口位置，默认开启
     panelPosition: null,        // 记住的面板位置 { left, top }
     floatingPositions: {},      // 各浮窗位置 { panel: { left, top }, ... }
@@ -4910,6 +4919,7 @@ Typr["U"] = {
           exportConfig: { ...DEFAULT_SETTINGS.exportConfig, ...(saved.exportConfig || {}) },
           // 旧版本只支持主面板拖拽且默认关闭；升级后默认开启全部浮窗拖拽。
           enableDrag: saved.allUiDragInitialized ? saved.enableDrag !== false : DEFAULT_SETTINGS.enableDrag,
+          autoExtract: saved.autoExtract !== undefined ? saved.autoExtract !== false : DEFAULT_SETTINGS.autoExtract,
           rememberPanelPosition: saved.rememberPanelPosition !== undefined ? saved.rememberPanelPosition : DEFAULT_SETTINGS.rememberPanelPosition,
           panelPosition: saved.panelPosition || null,
           floatingPositions: saved.floatingPositions && typeof saved.floatingPositions === 'object' ? saved.floatingPositions : {},
@@ -5541,7 +5551,12 @@ Typr["U"] = {
     };
   }
 
-  function normalizeQuestionBank(bank) {
+  // dedupe：是否去掉题干+选项完全相同的重复题。
+  //   导入外部题库（默认 true）：题库本身可能有重复，去重避免污染。
+  //   mergeExtractedDataIntoBank 内部（false）：它自己已经逐题判过重，
+  //     这里再静默去重一次会让「跳过 N 题」与实际入库数对不上，
+  //     用户看到「500 题跳过 73 题」却不知道是哪些、为什么。
+  function normalizeQuestionBank(bank, dedupe = true) {
     const source = bank && typeof bank === 'object' ? bank : makeEmptyQuestionBank('默认题库');
     const normalized = makeEmptyQuestionBank(source.name || source.exam_id || '默认题库');
     normalized.id = String(source.id || normalized.id);
@@ -5554,6 +5569,7 @@ Typr["U"] = {
     order.forEach(type => {
       const list = Array.isArray(rawResults[type]) ? rawResults[type] : [];
       normalized.results[type] = list.map(normalizeBankQuestion).filter(Boolean).filter(question => {
+        if (!dedupe) return true;
         const identity = getQuestionIdentity(type, question) || `${type}|${richContentIdentity(question.stemContent)}`;
         if (seen.has(identity)) return false;
         seen.add(identity);
@@ -5665,17 +5681,36 @@ Typr["U"] = {
     // 它们不在 seen 里 → 每次都当新题入库 → 题库里的待归类题不断重复。
     QUESTION_BANK_SLOTS.forEach(type => (target.results[type] || []).forEach(question => seen.set(bankQuestionIdentity(type, question), question)));
     let added = 0, skipped = 0, answersFilled = 0;
+    // 记录跳过的题目与原因，供界面展示（用户反馈「跳过 73 题没有任何说明」）。
+    const skippedDetails = [];
     Object.entries((data && data.results) || {}).forEach(([type, questions]) => {
       if (!QUESTION_BANK_SLOTS.includes(type)) return;
       if (!Array.isArray(target.results[type])) target.results[type] = [];
       questions.forEach(rawQuestion => {
         const question = normalizeBankQuestion(rawQuestion);
-        if (!question) return;
+        if (!question) {
+          // 缺题干等无法规范化的题：也算跳过并记原因，否则数量对不上。
+          skipped++;
+          const rawStem = String((rawQuestion && (rawQuestion.stem || rawQuestion.question || rawQuestion.title)) || '').trim();
+          skippedDetails.push({
+            type,
+            reason: '题目缺少题干，无法入库',
+            stem: rawStem.substring(0, 80)
+          });
+          return;
+        }
         const identity = bankQuestionIdentity(type, question);
         const existing = seen.get(identity);
         if (existing) {
           skipped++;
-          if (!hasRichContent(answerContent(existing)) && hasRichContent(answerContent(question))) {
+          const hadAnswer = hasRichContent(answerContent(existing));
+          const willFill = !hadAnswer && hasRichContent(answerContent(question));
+          skippedDetails.push({
+            type,
+            reason: willFill ? '题库中已有相同题目，已补全答案' : '题库中已有相同题目（题干与选项完全一致）',
+            stem: String(question.stem || '').substring(0, 80)
+          });
+          if (willFill) {
             existing.correctAnswerContent = question.correctAnswerContent;
             existing.correctAnswer = question.correctAnswer;
             answersFilled++;
@@ -5689,7 +5724,9 @@ Typr["U"] = {
       });
     });
     target.updatedAt = new Date().toISOString();
-    return { bank: normalizeQuestionBank(target), added, skipped, answersFilled };
+    // 不再二次去重：本函数已逐题判过重，再去一次会让 added/skipped 与
+    // 实际入库数对不上（用户看到「跳过 73 题」却找不到是哪 73 题）。
+    return { bank: normalizeQuestionBank(target, false), added, skipped, answersFilled, skippedDetails };
   }
 
   function createExtractedDataFromResults(results, typeOrder, title) {
@@ -7055,8 +7092,34 @@ Typr["U"] = {
   // 页面提取链路的兜底槽：识别不出题型时不再静默丢题，而是归入「待归类」。
   // 注意 detectTypeFromText 必须继续对无关文本返回 null（多个回归用例依赖它），
   // 所以兜底只在这一层做，页面各分支统一调用 resolveExtractType。
+  //
+  // 关键：这里用 detectTypeFromLabelText 而不是 detectTypeFromText。
+  // detectTypeFromText 是「包含匹配」，而题干里「下列说法正确的是」「选择正确的选项」
+  // 这类表述极常见，整段题干喂进去就会被宽泛的「选择」命中 → 整页题目全变单选。
+  // 用户实测 500 题全部被识别成单选题，就是这个原因。
   function resolveExtractType(text) {
-    return detectTypeFromText(text) || QUESTION_BANK_UNSURE;
+    return detectTypeFromLabelText(text) || QUESTION_BANK_UNSURE;
+  }
+
+  // 题型词表（供括号包裹标签匹配用）。顺序不重要，detectTypeFromText 内部
+  // 仍按 TYPE_RULES 的「具体优先」顺序判定。
+  const XXT_TYPE_LABEL_WORDS = '单项选择|多项选择|不定项选择|配比选择|配比题|配伍题|连线题|匹配题|排序题|程序设计题|编程题|完形填空题|完型填空题|文件上传题|上传题|语音题|听力题|阅读理解|单选题|多选题|判断题|填空题|简答题|问答题|论述题|名词解释题|案例分析题|计算题|选择题|单选|多选|判断|填空|简答|问答|论述|名词解释|案例分析|计算';
+  // 括号包裹的题型标签：【单选题】 / (判断题) / （配比选择题）
+  const XXT_TYPE_LABEL_BRACKET_RE = new RegExp('[［\\[【(（]\\s*(?:' + XXT_TYPE_LABEL_WORDS + ')\\s*题?\\s*[］\\]）】)]');
+
+  // 题干/整题正文里只认括号包裹的题型标签，不做包含匹配。
+  // 「1. (单选题) 关于静电场…」能识别，「下列说法正确的是」不会误判成单选。
+  function detectTypeFromBodyText(text) {
+    const value = String(text || '');
+    if (!value.trim()) return null;
+    const matched = value.match(XXT_TYPE_LABEL_BRACKET_RE);
+    return matched ? detectTypeFromText(matched[0]) : null;
+  }
+
+  // 显式标签源（题型属性、.type_tit、.newZy_TItle、前兄弟分区标题）走包含匹配；
+  // 其余正文一律走括号匹配。
+  function detectTypeFromLabelText(text) {
+    return detectTypeFromText(text);
   }
 
   // 兼容随堂练习不同版本的题型属性命名。
@@ -7071,6 +7134,12 @@ Typr["U"] = {
 
   // 返回能识别出题型的原始文本（而不是题型本身），供调用方统一走
   // resolveExtractType 兜底；都没有命中时返回空串。
+  //
+  // 注意区分两种来源：
+  //   显式标签源（题型属性、.newZy_TItle 等选择器、前兄弟分区标题）→ 包含匹配；
+  //   正文回退（整题 textContent、题干 textContent）→ 只认括号包裹的标签。
+  // 旧实现对正文也做包含匹配，题干里的「下列说法正确的是」「选择正确的选项」
+  // 会被宽泛的「选择」命中，导致整页题目全变单选。
   function findQuestionTypeText(question, stemEl) {
     if (!question) return '';
 
@@ -7087,15 +7156,17 @@ Typr["U"] = {
       if (detectTypeFromText(text)) return text;
     }
 
-    // 有些随堂练习把“【单选题】”直接放在题干前面。
+    // 有些随堂练习把“【单选题】”直接放在题干前面：只认括号包裹的标签。
     const ownText = question.textContent || '';
-    if (detectTypeFromText(ownText)) return ownText;
+    const ownLabel = ownText.match(XXT_TYPE_LABEL_BRACKET_RE);
+    if (ownLabel && detectTypeFromText(ownLabel[0])) return ownLabel[0];
     if (stemEl) {
       const stemText = stemEl.textContent || '';
-      if (detectTypeFromText(stemText)) return stemText;
+      const stemLabel = stemText.match(XXT_TYPE_LABEL_BRACKET_RE);
+      if (stemLabel && detectTypeFromText(stemLabel[0])) return stemLabel[0];
     }
 
-    // 题型标题可能是题目容器的前一个兄弟节点。
+    // 题型标题可能是题目容器的前一个兄弟节点（分区标题，属于显式标签源）。
     let node = question;
     for (let depth = 0; node && depth < 4; depth++, node = node.parentElement) {
       let previous = node.previousElementSibling;
@@ -7706,7 +7777,9 @@ Typr["U"] = {
     if (!matched) return [];
     let tail = plainText.slice((matched.index || 0) + matched[0].length);
     // 同一答案条中通常还紧随“我的答案/正确答案”、对错图标文本和得分。
-    tail = tail.split(/(?=(?:我的\s*答案|正确\s*答案|参考\s*答案|答案解析|本题得分|得分|分值)\s*(?:[：:]\s*)?)/)[0];
+    // 「解析」也必须是终止边界：页面写「正确答案：」后紧跟解析内容时，
+    // 旧实现会把解析整段当成答案（用户反馈「无正确答案时解析被当成答案」）。
+    tail = tail.split(/(?=(?:我的\s*答案|正确\s*答案|参考\s*答案|答案\s*解析|试题\s*解析|题目\s*解析|解析|知识点|本题得分|得分|分值)\s*(?:[：:]\s*)?)/)[0];
     // 选择题答案必须只取 A-H，防止把“0分”等页面排版文本带入答案。
     const choice = tail.match(/^\s*([A-H](?:\s*[,，、;；|/]\s*[A-H])*)/i);
     if (choice) return [{ type: 'text', text: choice[1].replace(/[\s，、;；|/]/g, '').toUpperCase() }];
@@ -7754,13 +7827,15 @@ Typr["U"] = {
         if (fillContents.length > 0) return normalizeRichContent(fillContents);
       }
 
-      const fallbackSelectors = ['.mark_key .colorGreen', '.mark_fill.colorGreen'];
-      for (const selector of fallbackSelectors) {
-        const el = markAnswer.querySelector(selector);
-        if (!el) continue;
-        const content = stripAnswerLabel(extractRichContent(el));
-        if (hasRichContent(content)) return content;
-      }
+      // 最终回退：.mark_answer 里确实有正确答案容器（.rightAnswerContent /
+      // .mark_key .colorGreen / .mark_fill.colorGreen），只是内容为空——
+      // 这是「页面没给正确答案」，不能再拿整题文本硬截。
+      // 整题文本兜底会把下一个标签的开头当答案：页面写「正确答案：答案解析：…」时
+      // 截出来就是「答案」两个字（实测 500 题里 67 道简答题全是这个值）。
+      const hasAnswerSlot = !!markAnswer.querySelector(
+        '.rightAnswerContent, .mark_key .colorGreen, .mark_fill.colorGreen'
+      );
+      if (hasAnswerSlot) return [];
     }
     // 不依赖 class 的最终回退，兼容截图中的“正确答案:C”新阅卷样式。
     return extractLabeledAnswerContent(qLi, 'correct');
@@ -7768,6 +7843,77 @@ Typr["U"] = {
 
   function extractCorrectAnswer(qLi) {
     return richContentToText(extractCorrectAnswerContent(qLi), () => '').replace(/\s+/g, ' ').trim();
+  }
+
+  // 提取题目解析（答案解析 / 试题解析 / 知识点索引）。
+  // 页面提取链路原先完全不产出 explanation，解析只能靠导入或 AI 补。
+  // 优先按已知的 class 定位；找不到时用标签锚点从整题文本里截取，
+  // 并用「解析」「答案」「得分」等后续标签作为终止边界，避免把答案或分数带进来。
+  const XXT_EXPLANATION_SELECTORS = [
+    // 页面实测：答案解析在 .analysisDiv > .analysis > .qtAnalysis（500 题页 205 个）。
+    // .qtAnalysis 是真正的解析正文容器，优先级最高。
+    '.qtAnalysis', '.mark_analysis', '.markAnalysis', '.answerAnalysis',
+    '.answer_analysis', '.explanation', '.parse', '.answer_parse',
+    '.newAnswerBx .analysisBx', '.answerDet .analysis',
+    '[data-analysis]', '[data-explanation]'
+  ];
+  // 不带 .qtAnalysis 的页面上，.analysis 只能当作「解析标签容器」用：
+  // 作业详情页的 .analysisDiv 里同时挂着「答案解析」和「难易度」两个 .analysis，
+  // 且知识点块也用 .analysis。直接取 .analysis 的文本会拿到「难易度： 0.8-1.0 (易)」
+  // 或「知识点： xxx」（实测 500 题里 444 道解析是假的）。
+  const XXT_EXPLANATION_LABEL_SELECTORS = [
+    '.analysisDiv > .analysis', '.analysis'
+  ];
+  const XXT_EXPLANATION_LABEL_RE = /(?:答案\s*解析|试题\s*解析|题目\s*解析|解析|详解|分析)\s*[：:]/;
+  // 这些标签开头的块不是解析，不能当作解析内容。
+  const XXT_NOT_EXPLANATION_RE = /^\s*(?:难易度|知识点|得分|分值|本题得分)\s*[：:]/;
+
+  // 剥掉解析自身的标签。页面常写 <div class="analysis"><i>答案解析：</i><span class="qtAnalysis"></span></div>，
+  // 解析为空时 stripAnswerLabel 只能剥掉开头的「答案」，留下「解析：」——
+  // 它会被当成有效解析，导致 500 题里每一题 explanation 都是「解析：」。
+  function stripExplanationLabel(content) {
+    const parts = (content || []).map(part => part.type === 'text' ? { ...part } : part);
+    for (const part of parts) {
+      if (part.type !== 'text') continue;
+      if (!part.text.trim()) continue;
+      part.text = part.text.replace(XXT_EXPLANATION_LABEL_RE, '');
+      break;
+    }
+    return normalizeRichContent(parts);
+  }
+
+  function extractExplanationContent(qRoot) {
+    if (!qRoot || !qRoot.querySelector) return [];
+    for (const selector of XXT_EXPLANATION_SELECTORS) {
+      let nodes = [];
+      try { nodes = Array.from(qRoot.querySelectorAll(selector)); } catch (e) { continue; }
+      for (const el of nodes) {
+        const content = stripExplanationLabel(stripAnswerLabel(extractRichContent(el)));
+        if (hasRichContent(content)) return content;
+      }
+    }
+    // 标签锚点回退：只从「确实写着 答案解析：」的容器取其后的文本。
+    // 难易度 / 知识点 / 得分这类块必须跳过，否则会被当成解析。
+    for (const selector of XXT_EXPLANATION_LABEL_SELECTORS) {
+      let nodes = [];
+      try { nodes = Array.from(qRoot.querySelectorAll(selector)); } catch (e) { continue; }
+      for (const el of nodes) {
+        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (XXT_NOT_EXPLANATION_RE.test(text)) continue;
+        const matched = text.match(XXT_EXPLANATION_LABEL_RE);
+        if (!matched) continue;
+        let tail = text.slice((matched.index || 0) + matched[0].length);
+        // 截到下一个标签之前（答案、得分、知识点、难易度等可能紧随其后）。
+        tail = tail.split(/(?=(?:我的\s*答案|正确\s*答案|参考\s*答案|本题得分|得分|分值|知识点|难易度)\s*(?:[：:]\s*)?)/)[0];
+        tail = tail.replace(/\s*(?:[√✓×✕✖]|\d+(?:\.\d+)?\s*分).*$/, '').trim();
+        if (tail) return [{ type: 'text', text: tail }];
+      }
+    }
+    return [];
+  }
+
+  function extractExplanation(qRoot) {
+    return richContentToText(extractExplanationContent(qRoot), () => '').replace(/\s+/g, ' ').trim();
   }
 
   // 适配器：兼容新旧数据格式，统一返回富文本数组
@@ -7980,6 +8126,36 @@ Typr["U"] = {
     return null;
   }
 
+  // 新版章节测验（studentstudy 下的 work.html）的选项结构：字母在
+  // label.fl.before > span.num_option 里，文本在兄弟节点 .fl.after 里，两者
+  // 不在同一容器内，extractOptionFromAnswerBg（要求 .num_option 与 .answer_p
+  // 同级）无法处理。
+  //   <ul class="Zy_ulTop w-top fl">
+  //     <li class="before-after" qid="405178435" qtype="0" role="radio">
+  //       <label class="fl before"><span class="num_option" data="A">A</span></label>
+  //       <a class="fl after">印度</a>
+  //       <div class="clear"></div>
+  //     </li>
+  // 旧实现靠通用 `.Zy_ulTop > li` + stripOptionPrefix 从文本里猜字母（"A印度"
+  // 这种没分隔符的写法勉强能中，但依赖拼接顺序）。这里给显式选择器：字母取
+  // .num_option 的 data 属性（判断题 data="true"/"false"，需回退到 textContent）。
+  function extractOptionFromBeforeAfterLi(li, index) {
+    if (!li) return null;
+    const numOption = li.querySelector('.num_option');
+    const after = li.querySelector('.fl.after, .after');
+    if (!numOption || !after) return null;
+    // 判断题 data="true"/"false"，不是字母；优先用文本内容。
+    const rawLetter = (numOption.textContent || '').trim()
+      || (numOption.getAttribute('data') || '').trim()
+      || String.fromCharCode(65 + index);
+    const match = rawLetter.match(/^([A-H])(?:[.、．)）])?$/i);
+    const letter = match ? match[1].toUpperCase() : String.fromCharCode(65 + index);
+    const content = extractRichContent(after);
+    const text = richTextOnly(content);
+    if (!text && !hasRichContent(content)) return null;
+    return { letter, text, content };
+  }
+
   // 配比选择题（B 型题）：一整块里含「共用备选答案」+ 多个小题，
   // 小题在 .B_stem > .order_answer，答案在 dl.mark_sort 的 dd 里。
   // 页面结构实测（药物化学-练习题2）：
@@ -8076,6 +8252,9 @@ Typr["U"] = {
     const seenNodes = new Set();
     const byLetter = new Map();
     const sources = [
+      // 新版章节测验（work.html）：字母与文本在兄弟节点里，必须放最前，
+      // 否则会被下面的 legacy 通用选择器抢先命中并拼出错误的字母。
+      ['.Zy_ulTop > li.before-after', 'beforeAfter'],
       ['.Zy_ulTop.qtDetail > li', 'legacy'],
       ['.Zy_ulTop > li', 'legacy'],
       ['.mark_letter > li', 'legacy'],
@@ -8088,9 +8267,11 @@ Typr["U"] = {
         seenNodes.add(node);
         const parsed = kind === 'answerBg'
           ? extractOptionFromAnswerBg(node, options.length)
-          : kind === 'legacy'
-            ? extractOptionFromLegacyLi(node, options.length)
-            : extractPracticeOption(node, options.length);
+          : kind === 'beforeAfter'
+            ? extractOptionFromBeforeAfterLi(node, options.length)
+            : kind === 'legacy'
+              ? extractOptionFromLegacyLi(node, options.length)
+              : extractPracticeOption(node, options.length);
         if (!parsed || !/^[A-H]$/i.test(parsed.letter || '')) return;
         parsed.letter = parsed.letter.toUpperCase();
         const previous = byLetter.get(parsed.letter);
@@ -8120,15 +8301,24 @@ Typr["U"] = {
       const markKey = markAnswer.querySelector('.mark_key');
       if (markKey) {
         const mySpan = markKey.querySelector('.colorDeep .stuAnswerContent');
-        if (mySpan && mySpan.textContent.trim()) return mySpan.textContent.trim();
+        // 元素存在但内容为空 = 这道题确实没作答。不能继续走下面的整题文本兜底：
+        // 那个兜底会从「我的答案:」后面一直截到「正确答案:C」，得到「正确」二字，
+        // 再被判断题词表命中 → myAnswer 变成「正确」（用户导出的 JSON 里满是这个值）。
+        if (mySpan) return mySpan.textContent.trim();
       }
 
       // 填空：从 .mark_fill.colorDeep 中提取
       const deepFill = markAnswer.querySelector('.mark_fill.colorDeep');
       if (deepFill) {
         const spans = deepFill.querySelectorAll('.stuAnswerContent');
-        if (spans.length > 0) return Array.from(spans).map(s => s.textContent.trim()).join('；');
+        // 容器存在但里面没有 .stuAnswerContent（或全空）= 未作答。
+        // 同样不能继续走整题文本兜底，否则 myAnswer 会被截成「正确」。
+        if (spans.length > 0 || deepFill.querySelector('dd')) {
+          return Array.from(spans).map(s => s.textContent.trim()).join('；');
+        }
       }
+      // .mark_answer 里确实有我的答案容器，只是内容为空：这是「未作答」。
+      if (markAnswer.querySelector('.mark_key .colorDeep, .mark_fill.colorDeep')) return '';
     }
     return richTextOnly(extractLabeledAnswerContent(qLi, 'my'));
   }
@@ -8315,6 +8505,45 @@ Typr["U"] = {
   // 检查提取结果是否包含题目
   function hasQuestions(result) {
     return !!(result && result.results && Object.values(result.results).some(arr => Array.isArray(arr) && arr.length > 0));
+  }
+
+  // ==================== 提取结果完整性校验 ====================
+  // 自动提取会在题目刚渲染、选项/答案区还没挂上去时就触发（实测：学生进入
+  // 章节测验的瞬间，题干已就位但选项为空）。那时的结果对用户无意义，还会让
+  // 面板停在一个错误的「成功」状态上等用户手动重提。
+  //
+  // 判据只针对「分类为选择题但选项不足」这种确定性缺口：
+  //   - 单选/多选题必须至少有 2 个选项（1 个选项的题不可能是选择题）；
+  //   - 待归类题里题干带选择题标签但 0 个选项，同样算未就绪。
+  // 填空/简答/判断本身可能没有选项，不计入；配比题的共用选项由专门分支处理，
+  // 其小题的 options 已赋值，也不会误报。
+  // 故意不做「页面有 N 个选项容器 vs 提取到几道」的计数比对：.mark_item 是
+  // 分区容器（内含多个 .questionLi），嵌套 iframe 时 root 与 result 的文档也
+  // 不是同一个，计数比对会大量误报。
+  function findIncompleteQuestions(result) {
+    if (!result || !result.results) return [];
+    const problems = [];
+    const choiceLabelRe = /[（(【\[［]\s*(?:单项选择|多项选择|不定项选择|单选|多选)\s*题?\s*[）)】\]］]/;
+    Object.keys(result.results).forEach(qtype => {
+      const list = result.results[qtype];
+      if (!Array.isArray(list)) return;
+      list.forEach((q, index) => {
+        const optionCount = Array.isArray(q.options) ? q.options.length : 0;
+        if ((qtype === '单选' || qtype === '多选') && optionCount < 2) {
+          problems.push({ type: qtype, index, reason: 'choice-without-options', optionCount });
+          return;
+        }
+        if (qtype === QUESTION_BANK_UNSURE && optionCount === 0
+            && choiceLabelRe.test(String(q.stem || ''))) {
+          problems.push({ type: qtype, index, reason: 'unsure-choice-without-options', optionCount });
+        }
+      });
+    });
+    return problems;
+  }
+
+  function isExtractionComplete(result) {
+    return findIncompleteQuestions(result).length === 0;
   }
 
   function richContentIdentity(content) {
@@ -8540,7 +8769,12 @@ Typr["U"] = {
       const titleEl = questionEl.querySelector('.seeTitle, .question-title, .titleBox');
       if (!titleEl) return;
       const titleText = (titleEl.textContent || '').replace(/\s+/g, ' ').trim();
-      const qtype = resolveExtractType(`${titleText} ${findQuestionTypeText(questionEl, titleEl)}`);
+      // 标题属于正文源：只认括号包裹的题型标签，不能包含匹配。
+      // 旧实现把 titleText 整段喂给 detectTypeFromText，题干里的「下列说法正确的是」
+      // 就会被宽泛的「选择」命中 → 整页题目全变单选。
+      const qtype = resolveExtractType(
+        `${detectTypeFromBodyText(titleText) || ''} ${findQuestionTypeText(questionEl, titleEl)}`
+      );
       if (!results[qtype]) return;
       if (!typeOrder.includes(qtype)) typeOrder.push(qtype);
 
@@ -8557,6 +8791,7 @@ Typr["U"] = {
         qnum: numberMatch ? Number(numberMatch[1]) : index + 1,
         stem: formatRichForText(stemContent), stemContent, options,
         correctAnswer, correctAnswerContent, myAnswer,
+        explanation: extractExplanation(questionEl),
         isWrong: false
       };
       applyQuestionScoreInfo(data, questionEl, titleEl);
@@ -8782,7 +9017,8 @@ Typr["U"] = {
       const data = {
         qnum: numberEl ? parseInt((numberEl.textContent || '').match(/\d+/)?.[0] || '0', 10) : index + 1,
         stem: formatRichForText(stemContent), stemContent, options: uniqueOptions,
-        correctAnswer, correctAnswerContent, myAnswer, isWrong: false
+        correctAnswer, correctAnswerContent, myAnswer,
+        explanation: extractExplanation(answerRoot), isWrong: false
       };
       applyQuestionScoreInfo(data, answerRoot, titleParent || typeEl.parentElement);
       const wrong = isDataAnswerWrong(data, sectionType);
@@ -8861,7 +9097,7 @@ Typr["U"] = {
         qnum: extractQuestionNumber(question, stemEl),
         stem, stemContent, options,
         correctAnswer, correctAnswerContent,
-        myAnswer, isWrong: false
+        myAnswer, explanation: extractExplanation(question), isWrong: false
       };
       applyQuestionScoreInfo(data, question, stemEl);
       const wrong = isDataAnswerWrong(data, type);
@@ -8925,6 +9161,7 @@ Typr["U"] = {
         qnum: numberMatch ? Number(numberMatch[1]) : index + 1,
         stem: formatRichForText(stemContent), stemContent, options,
         correctAnswer, correctAnswerContent, myAnswer,
+        explanation: extractExplanation(question),
         isWrong: false
       };
       applyQuestionScoreInfo(data, question, title);
@@ -9012,8 +9249,19 @@ Typr["U"] = {
       const numEl = titleDiv.querySelector('i.fl');
       const qnum = numEl ? parseInt(numEl.textContent.trim(), 10) || 0 : 0;
 
-      const qtContent = titleDiv.querySelector('.qtContent');
-      if (!qtContent) return;
+      // 题干容器：新版章节测验（studentstudy 下的 work.html）把题干放在
+      // .Zy_TItle > .clearfix.fontLabel 里，没有 .qtContent 类；旧版/作业页才有。
+      // 旧实现写死 .qtContent，这类页面所有题目都在这一行被丢弃。
+      // 回退顺序：.qtContent → .newZy_TItle 的父节点 → .Zy_TItle（需先剔除题号）。
+      let qtContent = titleDiv.querySelector('.qtContent')
+        || (titleDiv.querySelector('.newZy_TItle') && titleDiv.querySelector('.newZy_TItle').parentElement);
+      if (!qtContent) {
+        // 最后手段：拿整个 .Zy_TItle，但题号在 <i class="fl">1</i> 里，
+        // 直接用会把题号当题干前缀。克隆后删掉题号节点。
+        const cloned = titleDiv.cloneNode(true);
+        cloned.querySelectorAll('i.fl').forEach(node => node.remove());
+        qtContent = cloned;
+      }
       const stemContent = stripQuestionPrefix(extractRichContent(qtContent));
       if (!hasRichContent(stemContent)) return;
       const stem = formatRichForText(stemContent);
@@ -9022,9 +9270,10 @@ Typr["U"] = {
       let sectionType = currentType;
       if (!sectionType) {
         const typeLabel = qtContent.querySelector('.newZy_TItle');
-        // 部分新版章节测验不再使用 .newZy_TItle，题型以“【单选题】”
-        // 等文本直接写在题干中；此时从整个题干识别。
-        sectionType = resolveExtractType(`${typeLabel ? typeLabel.textContent : ''} ${qtContent.textContent || ''}`);
+        // .newZy_TItle 是显式标签源，走包含匹配；题干正文只认括号包裹的标签。
+        const labelType = typeLabel ? detectTypeFromText(typeLabel.textContent || '') : null;
+        sectionType = labelType
+          || resolveExtractType(detectTypeFromBodyText(qtContent.textContent || '') || '');
       }
       if (!results[sectionType]) return;
       if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
@@ -9041,7 +9290,7 @@ Typr["U"] = {
       const data = {
         qnum, stem, stemContent, options,
         correctAnswer, correctAnswerContent,
-        myAnswer, isWrong: false
+        myAnswer, explanation: extractExplanation(qDiv), isWrong: false
       };
       applyQuestionScoreInfo(data, qDiv, titleDiv);
       const wrong = isAnswerWrongTiMu(qDiv, myAnswer, data.correctAnswer, sectionType)
@@ -9109,15 +9358,23 @@ Typr["U"] = {
         // 缺少题型标题的块（如配比选择题的「共用备选答案」说明块）不再整块丢弃：
         // 没有 questionLi 时本就不会产出题目，有则逐题走待归类兜底。
         const typeTit = markItem.querySelector('.type_tit');
-        const sectionType = resolveExtractType(typeTit ? typeTit.textContent || '' : (markItem.textContent || '').slice(0, 60));
+        // .type_tit 是显式标签源；没有时不能拿块内前 60 字符当标签源——
+        // 那里是题干正文，会被宽泛的「选择」命中。改为待归类，由逐题识别。
+        const sectionType = typeTit
+          ? resolveExtractType(typeTit.textContent || '')
+          : QUESTION_BANK_UNSURE;
 
         // 注意：不在这里 push typeOrder。真实页面有 8 个 .mark_item（配比题内部
         // 还嵌 4 个无 type_tit 的嵌套块），每个块都 push 会把待归类重复推到
         // 判断题之前，造成「六、待归类题」排在「四、判断题」前面。
         // 改为真正产出题目时才登记。
-        let pushedType = false;
+        // 注意不能用「本块已 push 过」这种布尔标志：一个 .mark_item 里可能塞了
+        // 全部 6 个题型分区（实测 500 题 / 1 个 mark_item / 6 个 type_tit），
+        // 标志一旦置 true，后续新题型就再也不会登记，typeOrder 只剩第一项，
+        // recalculateExtractedMeta 只遍历 typeOrder → total 只算到第一种题型。
+        // 靠 typeOrder.includes() 去重即可。
 
-        const questionLis = markItem.querySelectorAll('.questionLi');
+          const questionLis = markItem.querySelectorAll('.questionLi');
         questionLis.forEach(qLi => {
           // 配比选择题：整块只有一句「【配比选择题】」，真正的小题在
           // .B_stem > .order_answer。旧实现把共用备选答案当本题选项、
@@ -9157,8 +9414,7 @@ Typr["U"] = {
               applyQuestionScoreInfo(data, qLi, qLi.querySelector('.mark_name'));
               data.isWrong = subWrong;
               if (subWrong) wrongCount++;
-              if (!pushedType && !typeOrder.includes(sectionType)) typeOrder.push(sectionType);
-              pushedType = true;
+              if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
               results[sectionType].push(data);
             });
             return;
@@ -9175,28 +9431,40 @@ Typr["U"] = {
           if (!hasRichContent(stemContent)) return;
           const stem = formatRichForText(stemContent);
 
+          // 逐题题型：优先题干里的显式标签（.mark_name .colorShallow，如「(多选题)」）。
+          // 它与题目一一对应，最可靠。type_tit 是分区标题，而一个 .mark_item 里
+          // 可能塞了全部 6 个分区（实测 500 题 / 6 个 type_tit），用
+          // markItem.querySelector('.type_tit') 只能拿到第一个，
+          // 会让 192 道单选之后的所有题都继承「单选」。
+          const stemLabel = qLi.querySelector('.mark_name .colorShallow')
+            || qLi.querySelector('.colorShallow');
+          const stemType = stemLabel
+            ? detectTypeFromLabelText(stemLabel.textContent || '')
+            : null;
+          const questionType = stemType || sectionType;
+          if (!results[questionType]) return;
+
           // 作业详情页不总是使用 .mark_letter；复用所有考试结构的选项选择器。
           const options = extractChoiceOptions(qLi);
 
           const correctAnswerContent = extractCorrectAnswerContent(qLi);
           const correctAnswer = richContentToText(correctAnswerContent, () => '').replace(/\s+/g, ' ').trim();
-          const myAnswer = extractMyAnswer(qLi, sectionType);
+          const myAnswer = extractMyAnswer(qLi, questionType);
           if (myAnswer) hasAnyMyAnswer = true;
           const data = {
             stem, stemContent,
             options, correctAnswer, correctAnswerContent,
-            myAnswer, isWrong: false
+            myAnswer, explanation: extractExplanation(qLi), isWrong: false
           };
           applyQuestionScoreInfo(data, qLi, qtContent);
-          const wrong = isAnswerWrong(qLi, myAnswer, data.correctAnswer, sectionType)
-            || isDataAnswerWrong(data, sectionType);
+          const wrong = isAnswerWrong(qLi, myAnswer, data.correctAnswer, questionType)
+            || isDataAnswerWrong(data, questionType);
           data.isWrong = wrong;
           if (hasRichContent(answerContent(data))) hasCorrectAnswer = true;
           if (wrong) wrongCount++;
 
-          if (!pushedType && !typeOrder.includes(sectionType)) typeOrder.push(sectionType);
-          pushedType = true;
-          results[sectionType].push(data);
+          if (!typeOrder.includes(questionType)) typeOrder.push(questionType);
+          results[questionType].push(data);
         });
       });
 
@@ -9209,7 +9477,10 @@ Typr["U"] = {
       questionLis.forEach(qLi => {
         const stemEl = findQuestionStemElement(qLi);
         const typeName = `${questionAttributeText(qLi)} ${qLi.getAttribute('typeName') || ''}`;
-        const sectionType = resolveExtractType(`${typeName} ${findQuestionTypeText(qLi, stemEl)}`);
+        // 题型属性是显式标签源；findQuestionTypeText 内部已区分显式源与正文源。
+        const sectionType = resolveExtractType(
+          `${detectTypeFromText(typeName) || ''} ${findQuestionTypeText(qLi, stemEl)}`
+        );
         if (!results[sectionType]) return;
 
         if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
@@ -10875,6 +11146,7 @@ Typr["U"] = {
                   <label><input type="radio" name="xxt-fmt" value="txt"> TXT</label>
                   <label><input type="radio" name="xxt-fmt" value="md"> MD</label>
                   <label><input type="radio" name="xxt-fmt" value="pdf"> PDF</label>
+                  <label><input type="radio" name="xxt-fmt" value="json"> JSON</label>
                 </div>
               </div>
               <label class="xxt-toggle" id="xxt-ans-toggle">
@@ -10974,6 +11246,91 @@ Typr["U"] = {
     };
     window.__xxt_reset_extraction = resetExtractedView;
 
+    // ==================== 识别到题目自动提取 ====================
+    // 触发源：
+    //   1. iframe 回传新题目（顶层 message 监听器调用 window.__xxt_schedule_auto_extract）
+    //   2. 顶层 DOM 变化（MutationObserver，学习通 SPA 切页只换内容不换 URL）
+    //   3. 导航重置后（resetExtractedView）
+    //   4. 面板创建后的几次延时探测（应对首次加载）
+    // 守卫：
+    //   - 开关关闭 / 批量提取进行中 / 正在提取 / 已有结果 → 不重复提取
+    //   - 同一份题目（签名相同）不重复提取，避免面板反复刷新
+    let autoExtractTimer = null;
+    let autoExtractRunning = false;
+    let autoExtractLastSignature = '';
+    // B：自动提取不完整时的重试计数。同一份题目最多重试 5 次（约 10 秒），
+    // 超时后放弃并告知用户，避免无限轮询。
+    let autoExtractRetryCount = 0;
+    const AUTO_EXTRACT_MAX_RETRY = 5;
+    const AUTO_EXTRACT_RETRY_DELAY = 2000;
+    const isAutoExtractAllowed = () => {
+      if (currentSettings.autoExtract === false) return false;
+      if (batchExtractionRun && batchExtractionRun.running) return false;
+      if (autoExtractRunning) return false;
+      if (els.btnExtract.disabled) return false;
+      if (extractedData && hasQuestions(extractedData)) return false;
+      return true;
+    };
+    const scheduleAutoExtract = (delay = 500) => {
+      if (autoExtractTimer) clearTimeout(autoExtractTimer);
+      autoExtractTimer = setTimeout(async () => {
+        autoExtractTimer = null;
+        if (!isAutoExtractAllowed()) return;
+        autoExtractRunning = true;
+        const before = extractedData;
+        let result = null;
+        try {
+          result = await runPanelExtraction(true);
+        } finally {
+          autoExtractRunning = false;
+        }
+        if (result) {
+          if (result === AUTO_NO_QUESTIONS) {
+            // 页面上确实没题目，重试也没用。
+            autoExtractRetryCount = 0;
+            return;
+          }
+          // 成功：重置重试计数，记录签名（同一份数据不再重复提取）。
+          autoExtractRetryCount = 0;
+          if (extractedData && extractedData !== before) {
+            autoExtractLastSignature = iframeDataSignature(extractedData) || '';
+          }
+          return;
+        }
+        // B：提取失败或不完整（面板上已有提取流程判定）。重试直到上限。
+        if (extractedData && hasQuestions(extractedData)) return;  // 已有结果，不再重试
+        if (autoExtractRetryCount >= AUTO_EXTRACT_MAX_RETRY) {
+          showStatus(els, '自动提取未获得完整题目，请手动点击“提取本页题目”', 'warn');
+          autoExtractRetryCount = 0;
+          return;
+        }
+        autoExtractRetryCount++;
+        scheduleAutoExtract(AUTO_EXTRACT_RETRY_DELAY);
+      }, delay);
+    };
+    window.__xxt_schedule_auto_extract = scheduleAutoExtract;
+
+    // 导航重置后旧结果已清空，下一轮探测要重新允许提取。
+    const resetExtractedViewWithAuto = () => {
+      resetExtractedView();
+      autoExtractLastSignature = '';
+      autoExtractRetryCount = 0;
+      scheduleAutoExtract(1200);
+    };
+    window.__xxt_reset_extraction = resetExtractedViewWithAuto;
+
+    // 顶层 DOM 变化时探测：学习通 SPA 切页只换内容不换 URL，
+    // MutationObserver 能捕到题目区被替换的时刻。
+    const autoExtractObserver = new MutationObserver(() => {
+      if (!isAutoExtractAllowed()) return;
+      scheduleAutoExtract(700);
+    });
+    withDocumentBody(body => {
+      autoExtractObserver.observe(body, { childList: true, subtree: true });
+    });
+    // 面板创建后的延时探测：应对首次加载与 iframe 稍后才渲染的情况。
+    [800, 2000, 4000].forEach(delay => scheduleAutoExtract(delay));
+
     // 恢复上次的导出配置
     const cfg = currentSettings.exportConfig;
     if (cfg) {
@@ -11012,6 +11369,13 @@ Typr["U"] = {
           <span class="xxt-setting-label">所有浮窗可拖拽</span>
           <label class="xxt-toggle">
             <input type="checkbox" id="xxt-chkDrag">
+            <div class="xxt-checkbox-wrap"></div>
+          </label>
+        </div>
+        <div class="xxt-setting-row">
+          <span class="xxt-setting-label">识别到题目自动提取</span>
+          <label class="xxt-toggle">
+            <input type="checkbox" id="xxt-chkAutoExtract">
             <div class="xxt-checkbox-wrap"></div>
           </label>
         </div>
@@ -11094,8 +11458,12 @@ Typr["U"] = {
     };
     refreshStorageInfo();
 
-    // 初始化主题按钮状态
-    const themeBtns = modal.querySelectorAll('.xxt-theme-btn');
+    // 初始化主题按钮状态。
+    // 必须按 [data-theme] 限定：节奏档位按钮复用了 .xxt-theme-btn 这个 class，
+    // 旧实现用 querySelectorAll('.xxt-theme-btn') 会把两组一起选中 ——
+    // 点节奏按钮时 dataset.theme 是 undefined，主题被写成 undefined 强制变深色；
+    // updateThemeUI 又会清掉节奏按钮的 active 态（用户反馈的互相顶掉）。
+    const themeBtns = modal.querySelectorAll('.xxt-theme-btn[data-theme]');
     function updateThemeUI() {
       themeBtns.forEach(b => {
         b.classList.toggle('active', b.dataset.theme === currentSettings.theme);
@@ -11110,6 +11478,17 @@ Typr["U"] = {
       currentSettings.enableDrag = chkDrag.checked;
       saveSettings(currentSettings);
     });
+
+    // 初始化自动提取复选框
+    const chkAutoExtract = modal.querySelector('#xxt-chkAutoExtract');
+    if (chkAutoExtract) {
+      chkAutoExtract.checked = currentSettings.autoExtract !== false;
+      chkAutoExtract.addEventListener('change', () => {
+        currentSettings.autoExtract = chkAutoExtract.checked;
+        saveSettings(currentSettings);
+        if (chkAutoExtract.checked) scheduleAutoExtract(600);
+      });
+    }
 
     // 初始化记忆面板位置复选框
     const chkRememberPos = modal.querySelector('#xxt-chkRememberPos');
@@ -14167,7 +14546,23 @@ Typr["U"] = {
         saveQuestionBankState(state);
         refreshBankModal();
         const summary = `新增 ${result.added} 题，跳过 ${result.skipped} 题${result.answersFilled ? `，补齐 ${result.answersFilled} 个答案` : ''}`;
-        showStatus(els, created ? `已新建题库“${active.name}”并存入：${summary}` : `已存入“${active.name}”：${summary}`, 'ok');
+        // 跳过时把原因列出：用户反馈「跳过 73 题没有任何说明」。
+        // 存在性原因相同（绝大多数是重复题）时只列条数与前几条示例。
+        let detail = '';
+        if (result.skipped > 0) {
+          const details = Array.isArray(result.skippedDetails) ? result.skippedDetails : [];
+          const reasonCount = new Map();
+          details.forEach(item => reasonCount.set(item.reason, (reasonCount.get(item.reason) || 0) + 1));
+          const reasonLines = Array.from(reasonCount.entries())
+            .map(([reason, count]) => `${reason}：${count} 题`);
+          const samples = details.slice(0, 3)
+            .map(item => `· ${item.stem || '（无题干）'}${item.stem && item.stem.length >= 80 ? '…' : ''}`)
+            .filter(Boolean);
+          detail = `；跳过原因：${reasonLines.join('；')}`
+            + (samples.length ? `；示例：${samples.join(' ')}` : '')
+            + (details.length > 3 ? `（共 ${details.length} 条）` : '');
+        }
+        showStatus(els, (created ? `已新建题库“${active.name}”并存入：${summary}` : `已存入“${active.name}”：${summary}`) + detail, result.skipped > 0 ? 'warn' : 'ok');
         return { bank: result.bank, result, created };
       } catch (error) {
         showStatus(els, `题库存储失败：${error.message}`, 'err');
@@ -14631,8 +15026,10 @@ Typr["U"] = {
 
     function renderEditor(data, session = { kind: 'extracted' }) {
       editorList.innerHTML = '';
-      const previousToolbar = editorModal.querySelector('#xxt-editor-selection-toolbar');
-      if (previousToolbar) previousToolbar.remove();
+      // 每次渲染都先清掉上一次的工具条。旧实现只移了勾选工具条，
+      // AI 工具条（插在 editorList 之前的兄弟节点）会不断累加，
+      // 用户反馈「打开题库多次后 AI 提示越来越多」。
+      editorModal.querySelectorAll('#xxt-editor-selection-toolbar, #xxt-editor-ai-bar').forEach(node => node.remove());
       editorSession = { ...session };
       if (!data || (!hasQuestions(data) && session.kind !== 'bankNewQuestion')) {
         editorList.textContent = '暂无题目，请先提取题目。';
@@ -15304,10 +15701,15 @@ Typr["U"] = {
       return emptyExtractResult();
     }
 
-    els.btnExtract.addEventListener('click', async () => {
+    // 自动提取的返回值约定：
+    //   - 提取成功 → 返回 extractedData
+    //   - 页面上根本没有题目（目录页/课程首页）→ 返回 AUTO_NO_QUESTIONS，不重试
+    //   - 题目未渲染完 / 结果不完整 / 抛异常 → 返回 undefined，由 B 重试
+    const AUTO_NO_QUESTIONS = { noQuestions: true };
+    const runPanelExtraction = async (auto = false) => {
       const generation = extractionGeneration;
       els.btnExtract.disabled = true;
-      els.btnExtract.textContent = '提取中...';
+      els.btnExtract.textContent = auto ? '自动识别中...' : '提取中...';
       els.status.className = 'xxt-hidden';
       els.result.classList.add('xxt-hidden');
 
@@ -15344,28 +15746,65 @@ Typr["U"] = {
             await new Promise(resolve => setTimeout(resolve, 800));
             if (generation !== extractionGeneration) return;
             if (!pageHasQuestionIframe()) {
-              showStatus(els, '未在当前页面识别到题目，请确认已进入作业/测验页面后重试', 'warn');
-              els.btnExtract.disabled = false;
-              els.btnExtract.textContent = '提取本页题目';
-              return;
+              // 快速失败之前必须先递归查一遍嵌套 iframe：学生学习页面的章节
+              // 测验在 4 层 iframe 里（studentstudy → cards → index → work），
+              // 那些 iframe 的 src 是 cards.html / index.html / work.html，
+              // 不命中 QUESTION_IFRAME_HINT，所以 pageHasQuestionIframe 判 false。
+              // 旧实现在这里直接报错，用户看到「未在当前页面识别到题目」。
+              const nestedResult = extractFromIframesRecursive(document);
+              if (hasQuestions(nestedResult)) {
+                extracted = nestedResult;
+              } else if (auto) {
+                // 自动提取时静默放弃：页面上本来就没有题目（目录页、课程首页
+                // 等），不该弹错误提示打扰用户，也不值得重试。
+                els.btnExtract.disabled = false;
+                els.btnExtract.textContent = '提取本页题目';
+                return AUTO_NO_QUESTIONS;
+              } else {
+                showStatus(els, '未在当前页面识别到题目，请确认已进入作业/测验页面后重试', 'warn');
+                els.btnExtract.disabled = false;
+                els.btnExtract.textContent = '提取本页题目';
+                return;
+              }
             }
           }
-          window.__xxt_iframe_data = null;
-          window.__xxt_iframe_context = null;
-          window.__xxt_navigation_started_at = Date.now();
-          requestIframeExtraction();
-          showStatus(els, '页面正在加载，正在识别题目…', 'loading');
-          extracted = await waitForFreshIframeQuestions(generation, 12000);
+          if (!extracted) {
+            window.__xxt_iframe_data = null;
+            window.__xxt_iframe_context = null;
+            window.__xxt_navigation_started_at = Date.now();
+            requestIframeExtraction();
+            showStatus(els, '页面正在加载，正在识别题目…', 'loading');
+            extracted = await waitForFreshIframeQuestions(generation, 12000);
+          }
         }
         if (generation !== extractionGeneration) return;
         const { results, typeOrder, wrongCount, hasMyAnswer, hasCorrectAnswer } = extracted;
         const total = Object.values(results).reduce((s, a) => s + a.length, 0);
 
         if (total === 0) {
+          // 自动提取时题目还没渲染完是正常中间态，静默放弃等下一轮探测。
+          if (auto) {
+            els.btnExtract.disabled = false;
+            els.btnExtract.textContent = '提取本页题目';
+            return;
+          }
           showStatus(els, '题目仍在加载，暂未完成识别，请稍后点击“重新提取”', 'loading');
           els.btnExtract.disabled = false;
           els.btnExtract.textContent = '提取本页题目';
           return;
+        }
+
+        // A：完整性校验。自动提取可能抢在选项渲染完成之前；
+        // 手动提取不拦（用户已经看到页面了，给出警告即可）。
+        const incomplete = findIncompleteQuestions(extracted);
+        if (incomplete.length > 0) {
+          if (auto) {
+            // 不渲染不完整结果，交给 B 的重试调度。
+            els.btnExtract.disabled = false;
+            els.btnExtract.textContent = '提取本页题目';
+            return;
+          }
+          showStatus(els, `已提取 ${total} 道题目，但有 ${incomplete.length} 道选择题缺少选项，请稍后点击“重新提取”`, 'warn');
         }
 
         const titleEl = document.querySelector('.mark_title');
@@ -15395,9 +15834,11 @@ Typr["U"] = {
         showStatus(els, `成功提取 ${extractedData.total} 道题目` + (extractedData.wrongCount > 0 ? `，含 ${extractedData.wrongCount} 道错题` : ''), 'ok');
         els.btnExtract.disabled = false;
         els.btnExtract.textContent = '重新提取';
+        return extractedData;
       } catch (error) {
         if (generation === extractionGeneration) {
-          showStatus(els, `提取失败：${error && error.message ? error.message : error}`, 'err');
+          // 自动提取失败不弹错误：探测过程中页面处于各种中间态。
+          if (!auto) showStatus(els, `提取失败：${error && error.message ? error.message : error}`, 'err');
         }
       } finally {
         // 无论解析器/iframe 请求是否异常，都不能让主按钮永久卡在“提取中”。
@@ -15406,7 +15847,9 @@ Typr["U"] = {
           els.btnExtract.textContent = '提取本页题目';
         }
       }
-    });
+    };
+
+    els.btnExtract.addEventListener('click', () => { runPanelExtraction(false); });
 
     // 下载前统一选择格式（与题库区一致）：用户选完后才真正生成文件。
     // 面板里的“输出格式”单选仍然保留，作为默认选中项。
@@ -15454,13 +15897,27 @@ Typr["U"] = {
         els.btnDownload.textContent = '导出中...';
         try {
           const withAnswers = !!(els.chkAnswers && els.chkAnswers.checked);
+          // 导出前清洗：面板数据带内部判题字段（score / judgeState / wrongByScore
+          // 等），且无答案区时「我的答案」会误抓到页面上的判题状态词
+          // （用户反馈 JSON 里 myAnswer 是「正确」）。统一过一遍白名单重建，
+          // 让面板导出与存入题库的格式一致。
+          const cleanedResults = Object.fromEntries(
+            Object.entries(exportData.results || {}).map(([type, list]) => [
+              type,
+              (Array.isArray(list) ? list : [])
+                .map(question => normalizeBankQuestion(question))
+                .filter(Boolean)
+            ])
+          );
+          const cleanedTypeOrder = (exportData.typeOrder || [])
+            .filter(type => Array.isArray(cleanedResults[type]) && cleanedResults[type].length);
           const payload = {
             schemaVersion: 1,
             exportedAt: new Date().toISOString(),
             banks: [{
               name: exportData.title || '学习通题目',
-              typeOrder: exportData.typeOrder,
-              results: exportData.results
+              typeOrder: cleanedTypeOrder,
+              results: cleanedResults
             }]
           };
           if (withAnswers) {
@@ -15770,7 +16227,7 @@ Typr["U"] = {
     const title = extractedData.title || '学习通题目';
     const cleanTitle = title.replace(/[\\/:*?"<>|]/g, '_').substring(0, 60);
     const fmt = getFormat(els);
-    const ext = fmt === 'md' ? '.md' : fmt === 'word' ? '.docx' : fmt === 'pdf' ? '.pdf' : '.txt';
+    const ext = fmt === 'md' ? '.md' : fmt === 'word' ? '.docx' : fmt === 'pdf' ? '.pdf' : fmt === 'json' ? '.json' : '.txt';
     // 题库导入格式用"（题库导入）"后缀，附加答案用"（含答案）"
     const isBankImport = els.chkBankImport && els.chkBankImport.checked;
     const suffix = isBankImport ? '（题库导入）' : (els.chkAnswers.checked ? '（含答案）' : '');

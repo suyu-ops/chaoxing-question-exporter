@@ -48,10 +48,10 @@ function blockHtml(b) {
   return el('div', 'marBom60 questionLi singleQuesId', el('div', 'aiArea', content), `id="${b.id}"`);
 }
 
-function normalQ(n, stem, opts, my, cor, icon, score) {
+function normalQ(n, stem, opts, my, cor, icon, score, typeLabel = '(单选题)') {
   const lis = opts.map(o => el('li', '', o)).join('');
   const h3 = el('h3', 'mark_name colorDeep',
-    `${n}. ` + el('span', 'colorShallow', '(单选题)')
+    `${n}. ` + el('span', 'colorShallow', typeLabel)
     + el('span', 'qtContent workTextWrap', stem));
   const markKey = el('div', 'mark_key clearfix',
     el('span', 'colorDeep', '我的答案：' + el('span', 'stuAnswerContent', my))
@@ -84,7 +84,9 @@ const html = el('div', 'mark_table padTop60 ans-cc fontLabel',
         + live.blocks.map(blockHtml).join('\n'))
       + el('div', 'mark_item',
         el('h2', 'type_tit', '四. 判断题（共1题，0.7分）')
-        + normalQ(99, '硫巴比妥属长效类巴比妥药物。', ['A. 对', 'B. 错'], '错', '错', 'marking_dui', '0.7')))));
+        // 逐题题型取 .mark_name .colorShallow（优先级高于 type_tit），
+        // 所以这里的标签必须写「(判断题)」，否则会被判成单选。
+        + normalQ(99, '硫巴比妥属长效类巴比妥药物。', ['A. 对', 'B. 错'], '错', '错', 'marking_dui', '0.7', '(判断题)')))));
 
 const dom = new JSDOM('<!doctype html><html><body>' + html + '</body></html>', {
   url: 'https://mooc1.chaoxing.com/mooc-ans/mooc2/work/view',

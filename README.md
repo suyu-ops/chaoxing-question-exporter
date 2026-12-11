@@ -10,9 +10,9 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.7-7c3aed.svg" alt="Version 1.11.7"></a>
-<img src="https://img.shields.io/badge/lines-15977-6366f1.svg" alt="15977 lines">
-<img src="https://img.shields.io/badge/assertions-571-059669.svg" alt="571 assertions">
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.8-7c3aed.svg" alt="Version 1.11.8"></a>
+<img src="https://img.shields.io/badge/lines-16434-6366f1.svg" alt="16434 lines">
+<img src="https://img.shields.io/badge/assertions-795-059669.svg" alt="795 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
 
 <br>
@@ -71,9 +71,9 @@
 
 | 指标 | 数值 | 说明 |
 | --- | ---: | --- |
-| 脚本行数 | **15,977** | 单文件，无构建步骤、无打包工具、无 `package.json` |
-| 文件体积 | **787 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
-| 回归断言 | **571** | 27 个测试文件，覆盖从解析到 UI 的全链路 |
+| 脚本行数 | **16,434** | 单文件，无构建步骤、无打包工具、无 `package.json` |
+| 文件体积 | **814 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
+| 回归断言 | **795** | 36 个测试文件，覆盖从解析到 UI 的全链路 |
 | 导出格式 | **5** | DOCX / PDF / Markdown / TXT / JSON 备份 |
 | 导入格式 | **5** | JSON / TXT / Markdown（`.md`、`.markdown`）/ DOCX / PDF |
 | 题型分区 | **6** | 单选 / 多选 / 填空 / 判断 / 简答 / 待归类 |
@@ -379,12 +379,13 @@
 
 ## 📝 更新日志
 
-版本号对应脚本头部的 `@version`。当前版本 **1.11.7**。
+版本号对应脚本头部的 `@version`。当前版本 **1.11.8**。
 
 ### 版本总览
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [1.11.8](#1118) | 修复 · 新增 | 500 题作业页全归单选（单 .mark_item 含 6 个 type_tit）；typeOrder 缺项致题数只算 192；myAnswer 误填「正确」；correctAnswer 误填「答案」；explanation 全是「难易度」；新版章节测验题干/选项丢失；自动提取 |
 | [1.11.7](#1117) | 修复 | 作业预览页（work/preview）提取不到题目：题干写在 h3.mark_name 里、无 .qtContent，25 道题全部被丢弃；无题目 iframe 时不再白等 12 秒 |
 | [1.11.6](#1116) | 修复 | 刚进页面立刻点提取提取不到：作业详情页无题目 iframe 时不再被 6 秒导航保护跳过 |
 | [1.11.5](#1115) | 修复 | 导出文档大题跳号（一/二/六/四）；配比小题丢共用选项；题库导出丢 20 道配比题；配比题答案被「我的答案」顶替；分区顺序错乱 |
@@ -403,6 +404,26 @@
 | [1.8.0](#180) | 新增 | 题库多格式导入导出；AI 补答案与纠错审核 |
 | [1.7.23](#1723) | 修复 | 增加 xuexitong.com 域名匹配 |
 | 1.7.x 及更早 | 基础 | 题目提取、题型分区、富文本、多格式导出、错题、独立题库、暗色模式等 |
+
+### 1.11.8
+
+| 类型 | 内容 |
+| --- | --- |
+| 修复 | **500 题作业页全部识别为单选题**：用户反馈「虽然能完整提取到 500 题，但所有的题目类型都是单选题」。根因是页面只有 **1 个 `.mark_item`**，6 个 `.type_tit`（单选 192 / 多选 119 / 填空 3 / 判断 78 / 简答 107 / 计算 1）全挂在它里面，而 `markItem.querySelector('.type_tit')` 永远只返回第一个「一. 单选题」，192 道单选之后的所有题都继承了单选。现在改为逐题取 `.mark_name .colorShallow`（如 `(多选题)`），它与题目一一对应、最可靠；`type_tit` 退为回退。实测 500 题正确分为 192 / 119 / 3 / 78 / 108 五档（计算题归简答）。 |
+| 修复 | **提取到 500 题但只显示 192 题**：上一版为避免 `typeOrder` 重复登记引入了块级布尔标志 `pushedType`，标志一旦置 true 后续新题型就不再登记，而 `recalculateExtractedMeta` 只遍历 `typeOrder` → `total` 只算到第一种题型。现在删除该标志，仅靠 `typeOrder.includes()` 去重。 |
+| 修复 | **未作答的题 `myAnswer` 被填成「正确」**：用户反馈「我的答案是空的，但提取出来的 json 会包含"正确"」。根因是 `.stuAnswerContent` 元素存在但内容为空时，旧代码的 `if (mySpan && mySpan.textContent.trim())` 不成立，继续走 `extractLabeledAnswerContent` 的整题文本兜底 —— 从「我的答案:」一路截到「正确答案:C」得到「正」，再被判断题词表命中。现在 `.mark_answer` 里确实有我的答案容器（`.mark_key .colorDeep` / `.mark_fill.colorDeep`）就直接返回，不再兜底。 |
+| 修复 | **页面没给正确答案时 `correctAnswer` 被填成「答案」**：用户反馈「简答题变成单选题之后，如果题目本身没有正确答案，那么答案解析会被当成答案而不是空」。同一类兜底问题：`.rightAnswerContent` 存在但为空时继续走整题文本兜底，「正确答案：答案解析：…」截出来就是「答案」两个字（实测 67 道简答题全是这个值）。现在有正确答案容器就直接返回空。 |
+| 修复 | **解析被「难易度」占满**：`.analysis` 选择器同时命中答案解析、难易度、知识点三个块，500 题里 444 道的解析其实是「难易度： 0.8-1.0 (易)」。现在 `.qtAnalysis`（真正的解析正文容器）提到选择器首位，移除裸 `.analysis`，标签回退只认「答案解析：」容器并跳过难易度 / 知识点 / 得分。实测只有页面真实有解析的 30 道题才有内容。 |
+| 修复 | **新版章节测验题干与选项全部丢失**：用户反馈 4 道题（3 单选 + 1 判断）面板只显示 2 道、选项区空白。根因有二：① TiMu 分支写死 `.qtContent`，而这个页面的题干在 `.Zy_TItle > .clearfix.fontLabel` 里、没有 `.qtContent` 类，4 道题全在 `if (!qtContent) return;` 被丢弃；② 选项的字母在 `label.fl.before > span.num_option`、文本在兄弟节点 `a.fl.after`，两者不在同一容器，且判断题的 `.num_option` 的 `data` 属性是 `"true"`/`"false"` 而不是字母。现在题干走 `.qtContent` → `.newZy_TItle` 父节点 → `.Zy_TItle`（克隆后剔除题号）三级回退；`extractChoiceOptions` 新增最高优先级 source `.Zy_ulTop > li.before-after` 与 `extractOptionFromBeforeAfterLi`，字母优先取 `textContent`。 |
+| 新增 | **识别到题目自动提取**（默认开启，可在导出设置里关）：`runPanelExtraction(auto)` 由四个触发源调度 —— iframe 回传新题目、顶层 DOM 变化（MutationObserver）、导航重置后、面板创建后的延时探测（800 / 2000 / 4000ms）。自动提取失败或结果不完整时静默重试（最多 5 次 × 2 秒），页面上确实没题目时不重试；开关关闭、批量提取进行中、正在提取、已有结果时都不会重复触发。 |
+| 新增 | **提取完整性校验**：自动提取可能抢在选项渲染完成之前触发，面板会停在错误的「成功」状态上。现在单选 / 多选选项少于 2 个、或待归类里题干带选择题标签但无选项时判为未就绪，自动提取直接放弃交给重试，手动提取则给出警告。 |
+| 修复 | **章节测验嵌在 4 层 iframe 里识别不到**：自动提取的「无题目 iframe 快速失败」在递归查找之前就 return 了，而这些 iframe 的 src 是 `cards.html` / `index.html` / `work.html`，一个都不命中 iframe 提示正则。现在快速失败之前先递归 `extractFromIframesRecursive`。 |
+| 修复 | **题型判定不再被正文污染**（用户反馈「500 题全是单选题」的另一半）：正文只认括号包裹的题型标签，题干里的「下列说法正确的是」不再被宽泛的「选择」命中。 |
+| 修复 | **题库保存跳过题目不再静默**：跳过的题现在记录原因（缺少题干 / 已有相同题目 / 已补全答案）并在状态栏显示；导出题库时带上待归类题。 |
+| 修复 | **设置面板「批量提取节奏」与「主题」按钮互相顶掉**：两组按钮复用了同一个 class，旧实现同时命中两组导致选中态互相覆盖。 |
+| 修复 | **编辑器 AI 工具条重复插入**：每次打开编辑器都新增一条，累积到 11 条。 |
+| 修复 | **导出 JSON 清洗**：面板导出 JSON 不再直接用原始 `results`，统一过 `normalizeBankQuestion`。 |
+| 新增 | 回归用例 `single-markitem.test.js`（44 条，用用户提供的真实 500 题页面）、`ceyan-work.test.js`（45 条，真实章节测验页）、`extract-completeness.test.js`（27 条）、`auto-extract.test.js`（27 条）、`type-from-stem.test.js`（17 条）、`study-nested-iframe.test.js`（24 条，4 层 iframe）。 |
 
 ### 1.11.7
 
