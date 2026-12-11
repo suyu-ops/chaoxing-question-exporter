@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.10
+// @version      1.11.11
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -5835,10 +5835,6 @@ Typr["U"] = {
     return QUESTION_BANK_SLOTS.reduce((sum, type) => sum + ((bank && bank.results && bank.results[type]) || []).length, 0);
   }
 
-  function bankTotalCount(state = loadQuestionBankState()) {
-    return state.banks.reduce((sum, bank) => sum + bankQuestionCount(bank), 0);
-  }
-
   function bankQuestionIdentity(type, question) {
     const base = getQuestionIdentity(type, question);
     if (base) return base;
@@ -6225,11 +6221,6 @@ Typr["U"] = {
   }
 
   // 是否为“对/错”类题：答案是判断词，或选项内容本身表达对错。
-  function xxtLooksLikeJudgeAnswer(answer, options) {
-    if (/^(正确|错误|对|错|是|否|√|×|✓|✗|true|false|t|f|yes|no)$/i.test(String(answer || '').trim())) return true;
-    return !!xxtJudgeAnswerFromLetter(answer, options);
-  }
-
   // ==================== 题库导入：DOCX / ZIP 读取 ====================
   async function xxtUnzip(arrayBuffer) {
     const bytes = new Uint8Array(arrayBuffer);
@@ -6909,11 +6900,6 @@ Typr["U"] = {
   }
 
   // 旧名字保留为薄封装，避免其他调用点漏改时崩掉。
-  async function xxtChooseExportFormat(options = {}) {
-    const choice = await xxtChooseExportOptions(options);
-    return choice ? choice.format : null;
-  }
-
   // ==================== AI 设置弹窗 ====================
   let xxtAiSettingsDialog = null;
 
@@ -7271,13 +7257,6 @@ Typr["U"] = {
     { test: /单项选择|单选|选择|single[\s_-]*choice|radio/i, type: '单选' }
   ];
 
-  // 兼容旧引用：保留 TYPE_MAP 供可能的外部引用，但不再参与判定。
-  const TYPE_MAP = {
-    '多选题': '多选', '单选题': '单选', '选择题': '单选',
-    '填空题': '填空', '判断题': '判断', '简答题': '简答',
-    '论述题': '简答', '问答题': '简答',
-  };
-
   function detectTypeFromText(text) {
     const value = String(text || '');
     if (!value.trim()) return null;
@@ -7376,10 +7355,6 @@ Typr["U"] = {
       }
     }
     return '';
-  }
-
-  function findQuestionType(question, stemEl) {
-    return detectTypeFromText(findQuestionTypeText(question, stemEl)) || null;
   }
 
   function findQuestionStemElement(question) {
@@ -8038,10 +8013,6 @@ Typr["U"] = {
     }
     // 不依赖 class 的最终回退，兼容截图中的“正确答案:C”新阅卷样式。
     return extractLabeledAnswerContent(qLi, 'correct');
-  }
-
-  function extractCorrectAnswer(qLi) {
-    return richContentToText(extractCorrectAnswerContent(qLi), () => '').replace(/\s+/g, ' ').trim();
   }
 
   // 提取题目解析（答案解析 / 试题解析 / 知识点索引）。
@@ -8739,10 +8710,6 @@ Typr["U"] = {
       });
     });
     return problems;
-  }
-
-  function isExtractionComplete(result) {
-    return findIncompleteQuestions(result).length === 0;
   }
 
   function richContentIdentity(content) {
@@ -9799,37 +9766,6 @@ Typr["U"] = {
     return output.trim();
   }
 
-  function formatAnswersTXT(results, typeOrder) {
-    const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
-    const typeNumbers = ['一', '二', '三', '四', '五', '六', '七'];
-
-    let output = '';
-    let globalNum = 0;
-    let sectionIdx = 0;
-    for (const qtype of typeOrder) {
-      const questions = results[qtype];
-      if (!questions || questions.length === 0) continue;
-
-      const num = typeNumbers[sectionIdx] || sectionIdx + 1;
-      output += `${num}、${typeLabels[qtype]}\n\n`;
-      sectionIdx++;
-
-      for (const q of questions) {
-        globalNum++;
-        const answer = formatRichForText(answerContent(q)) || unavailableCorrectAnswerText(q);
-        if (qtype === '填空' && answer.includes('；')) {
-          const parts = answer.split('；').map(p => p.trim().replace(/^\(\d+\)\s*/, ''));
-          output += `${globalNum}. \n`;
-          parts.forEach((part, i) => { output += `(${i + 1}) ${part}\n`; });
-          output += '\n';
-        } else {
-          output += `${globalNum}. ${answer}\n\n`;
-        }
-      }
-    }
-    return output.trim();
-  }
-
   function formatOutputWithAnswers(results, typeOrder, withExplanation = false) {
     return formatOutput(results, typeOrder, true, withExplanation);
   }
@@ -9899,31 +9835,6 @@ Typr["U"] = {
         }
       }
       sectionIdx++;
-    }
-    return output.trim();
-  }
-
-  function formatAnswersMD(results, typeOrder) {
-    let output = '';
-    let globalNum = 0;
-    for (const qtype of typeOrder) {
-      const questions = results[qtype];
-      if (!questions || questions.length === 0) continue;
-      const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
-      output += `**${typeLabels[qtype]}**\n\n`;
-      for (const q of questions) {
-        globalNum++;
-        const answer = formatRichForMD(answerContent(q)) || unavailableCorrectAnswerText(q);
-        if (qtype === '填空' && answer.includes('；')) {
-          const parts = answer.split('；').map(p => p.trim().replace(/^\(\d+\)\s*/, ''));
-          output += `${globalNum}.  \n`;
-          parts.forEach((part, i) => { output += `    (${i + 1}) ${part}  \n`; });
-          output += '\n';
-        } else {
-          output += `${globalNum}. ${answer}  \n`;
-        }
-      }
-      output += '\n';
     }
     return output.trim();
   }
@@ -10204,28 +10115,6 @@ Typr["U"] = {
     }
   }
 
-  async function buildImageRun(url) {
-    if (!url) return null;
-    const base64 = await fetchImageAsset(url);
-    if (base64) {
-      // 使用图片真实格式与原始宽高比，按页宽上限等比缩放，避免 JPEG 被声明为 PNG、长图被压扁
-      const MAX_WIDTH = 560;
-      const MAX_HEIGHT = 420;
-      const ratio = Math.min(1, MAX_WIDTH / base64.width, MAX_HEIGHT / base64.height);
-      return new docx.ImageRun({
-        data: base64.data,
-        transformation: {
-          width: Math.max(1, Math.round(base64.width * ratio)),
-          height: Math.max(1, Math.round(base64.height * ratio))
-        },
-        type: base64.type
-      });
-    }
-    // 图片加载失败，记录计数
-    window.__xxt_failed_image_count = (window.__xxt_failed_image_count || 0) + 1;
-    return null;
-  }
-
   // Word/WPS 对中文段落中的“分散对齐”非常敏感：题目页面的选项
   // 常把每个汉字放在相邻 span 中，提取后会出现“中 国 特 色”这种
   // 仅存在于 HTML 排版中的空格。导出 Word 前去掉汉字之间的排版空格。
@@ -10235,42 +10124,8 @@ Typr["U"] = {
       .replace(/([\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff])(?:[ \t\u00a0\u3000]+)(?=[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff])/g, '$1');
   }
 
-  async function buildRichRuns(content, prefix = '') {
-    const { TextRun } = docx;
-    const runs = [];
-    if (prefix) runs.push(new TextRun({ text: prefix, font: "宋体", size: 24, characterSpacing: 0 }));
-    for (const part of content || []) {
-      if (part.type === 'text') {
-        const normalized = normalizeWordText(part.text);
-        if (normalized) runs.push(new TextRun({ text: normalized, font: "宋体", size: 24, characterSpacing: 0 }));
-      } else if (part.type === 'image') {
-        if (runs.length > 0) runs.push(new TextRun({ text: ' ', font: "宋体", size: 24 }));
-        const imgRun = await buildImageRun(part.url);
-        if (imgRun) runs.push(imgRun);
-        runs.push(new TextRun({ text: ' ', font: "宋体", size: 24 }));
-      } else if (part.type === 'break') {
-        runs.push(new TextRun({ text: '\n', break: 1, font: "宋体", size: 24 }));
-      }
-    }
-    return runs.length ? runs : [new TextRun({ text: prefix, font: "宋体", size: 24, characterSpacing: 0 })];
-  }
-
   // 将富文本内容构建为带段后间距的 Paragraph 数组（Word 导出用）
-  async function buildRichParagraphs(content, prefix = '', spacing = 0) {
-    const { Paragraph } = docx;
-    const runs = await buildRichRuns(content, prefix);
-    return [new Paragraph({
-      children: runs,
-      alignment: docx.AlignmentType.LEFT,
-      spacing: { after: spacing }
-    })];
-  }
-
   // 获取题目的规范化富文本题干（Word 导出判断题等场景使用）
-  function normalizedQuestionContent(q) {
-    return questionContent(q);
-  }
-
   const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
   // `docx` 的 Packer 在部分 ScriptCat 注入环境里会停在 JSZip 的异步打包阶段。
@@ -10416,10 +10271,6 @@ Typr["U"] = {
     }
     if (!body) body = '<w:t/>';
     return `<w:r>${nativeDocxRunProperties(options)}${body}</w:r>`;
-  }
-
-  function nativeDocxTabRun() {
-    return '<w:r><w:tab/></w:r>';
   }
 
   function nativeDocxBreakRun(type) {
@@ -10734,20 +10585,6 @@ Typr["U"] = {
   // 只是最后一步的输出格式不同。学习通的 ScriptCat 注入环境中 toBlob 曾出现
   // Promise 长期不结算；这里把 Base64 分块还原成浏览器原生 Blob，得到的仍是真正
   // 的 .docx（ZIP / Office Open XML），而不是 HTML 兼容文件。
-  function base64ToDocxBlob(base64) {
-    if (typeof base64 !== 'string' || !base64) throw new Error('DOCX 打包结果为空');
-    const chunks = [];
-    // 必须按 4 的倍数切分，避免把 Base64 的一个编码单元截断。
-    const chunkChars = 4 * 16384;
-    for (let offset = 0; offset < base64.length; offset += chunkChars) {
-      const binary = atob(base64.slice(offset, offset + chunkChars));
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      chunks.push(bytes);
-    }
-    return new Blob(chunks, { type: DOCX_MIME });
-  }
-
   async function generateWordBlob(results, typeOrder, title, withAnswers, withWrong, bankImport, withExplanation = false) {
     const startedAt = Date.now();
     let currentStage = '准备文档';
@@ -10764,396 +10601,6 @@ Typr["U"] = {
     // 原脚本使用 Packer.toBlob(doc)。当前 ScriptCat 注入环境中该 Packer 会卡住，
     // 因此改由上方的标准 OOXML 写入器直接生成同样的原生 .docx 文件。
     return await generateNativeDocxBlob(results, typeOrder, title, withAnswers, withWrong, bankImport, markStage, withExplanation);
-
-    // 保留旧的 docx 组装代码作为版式参考；正常流程不会再触及 Packer/JSZip。
-    const { Document, Packer, Paragraph, TextRun, ImageRun,
-            AlignmentType, convertMillimetersToTwip,
-            TabStopType, PageBreak } = docx;
-
-    // 先并行预热本次文档需要的图片；后续 buildImageRun 都命中缓存，
-    // 不会按“题干→选项→答案”逐张串行等待网络。
-    const imageUrls = new Set();
-    let questionCount = 0;
-    const collectImages = content => (content || []).forEach(part => {
-      if (part && part.type === 'image' && part.url) imageUrls.add(String(part.url));
-    });
-    for (const qtype of typeOrder || []) {
-      for (const q of results[qtype] || []) {
-        questionCount++;
-        collectImages(questionContent(q));
-        (q.options || []).forEach(option => collectImages(optionContent(option)));
-        if (withAnswers || withWrong || bankImport) collectImages(answerContent(q));
-      }
-    }
-    markStage('预热图片', { questionCount, imageCount: imageUrls.size });
-    if (imageUrls.size) await Promise.all(Array.from(imageUrls, url => fetchImageAsset(url)));
-
-    const packDocument = async doc => {
-      let timer = null;
-      const timeout = new Promise((resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('Word 文档生成超时（' + currentStage + '），请重试；若仍出现，请反馈 window.__xxt_word_export_debug')), 90000);
-      });
-      // 先让浏览器绘制按钮状态，再开始原生 OOXML 打包。
-      await new Promise(resolve => setTimeout(resolve, 0));
-      const useBase64 = typeof Packer.toBase64String === 'function';
-      const packing = Promise.resolve().then(() => {
-        markStage(useBase64 ? '打包原生 DOCX' : '打包原生 DOCX（兼容输出）', { questionCount, imageCount: imageUrls.size });
-        return useBase64 ? Packer.toBase64String(doc) : Packer.toBlob(doc);
-      });
-      try {
-        const packed = await Promise.race([packing, timeout]);
-        markStage('生成下载文件', { questionCount, imageCount: imageUrls.size });
-        const blob = useBase64 ? base64ToDocxBlob(packed) : packed;
-        if (!(blob instanceof Blob) || blob.size < 100) throw new Error('DOCX 打包结果无效');
-        markStage('完成', { questionCount, imageCount: imageUrls.size, bytes: blob.size });
-        return blob;
-      } catch (error) {
-        markStage('失败', {
-          questionCount,
-          imageCount: imageUrls.size,
-          error: error && error.message ? error.message : String(error)
-        });
-        throw error;
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-    };
-
-    const typeHeaders = buildSectionHeaders(results, typeOrder);
-
-    const bankTypeLabels = {
-      '单选': '【单选题】', '多选': '【多选题】', '填空': '【填空题】',
-      '判断': '【判断题】', '简答': '【简答题】', [QUESTION_BANK_UNSURE]: '【待归类题】',
-    };
-
-    // 题库导入格式：生成学习通智能导入兼容的 Word 文档
-    if (bankImport) {
-      const children = [];
-      children.push(new Paragraph({
-        children: [new TextRun({ text: title || '题库导入', font: "宋体", size: 32, bold: true, color: "000000" })],
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 240 }
-      }));
-
-      let qNum = 0;
-
-      for (const qtype of typeOrder) {
-        const questions = results[qtype];
-        if (!questions || questions.length === 0) continue;
-
-        const prefix = bankTypeLabels[qtype] || '【待归类题】';
-
-        for (const q of questions) {
-          qNum++;
-          // 题干（题号 + 题型标签 + 题干内容），括号归一化
-          const stemText = formatRichForText(questionContent(q));
-          const stem = prefix + stemText.replace(/\(\s{2,}\)/g, '（ ）').replace(/（\s{2,}）/g, '（ ）');
-          children.push(new Paragraph({
-            children: [new TextRun({ text: `${qNum}.${stem}`, font: "宋体", size: 24 })],
-            spacing: { after: 40 }
-          }));
-          // 题干中的图片
-          const stemContent = questionContent(q);
-          for (const part of stemContent) {
-            if (part.type === 'image') {
-              const imgRun = await buildImageRun(part.url);
-              if (imgRun) {
-                children.push(new Paragraph({
-                  children: [imgRun],
-                  spacing: { after: 80 }
-                }));
-              }
-            }
-          }
-
-          // 选项
-          const options = q.options || [];
-          for (const opt of options) {
-            const runs = await buildRichRuns(optionContent(opt), `${opt.letter}. `);
-            children.push(new Paragraph({
-              children: runs,
-              alignment: AlignmentType.LEFT,
-              spacing: { after: 40 }
-            }));
-          }
-
-          // 答案
-          const answerRich = answerContent(q);
-          const answer = formatRichForText(answerRich).trim();
-          if (answer) {
-            // 答案含图片时原样保留富文本；否则按题型归一化（多选中文逗号分隔、判断对/错）
-            const answerHasRich = hasRichContent(answerRich);
-            let formattedAnswerParts = answerHasRich
-              ? answerRich
-              : [{ type: 'text', text: answer }];
-            if (qtype === '多选' && !answerHasRich) {
-              const parts = answer.replace(/\s+/g, '').split('');
-              formattedAnswerParts = [{ type: 'text', text: parts.join('，') }];
-            } else if (qtype === '判断' && !answerHasRich) {
-              // 仅按答案开头判断，避免"不正确"被误判为对
-              if (/^(√|✓|对|正确|T|True|TRUE)/.test(answer.trim())) {
-                formattedAnswerParts = [{ type: 'text', text: '对' }];
-              } else {
-                formattedAnswerParts = [{ type: 'text', text: '错' }];
-              }
-            }
-            children.push(...await buildRichParagraphs(formattedAnswerParts, '答案：', 120));
-          } else {
-            children.push(...await buildRichParagraphs(
-              [{ type: 'text', text: unavailableCorrectAnswerText(q) }],
-              '答案：',
-              120
-            ));
-          }
-        }
-      }
-
-      const doc = new Document({
-        sections: [{
-          properties: {
-            page: {
-              margin: {
-                top: convertMillimetersToTwip(20),
-                bottom: convertMillimetersToTwip(20),
-                left: convertMillimetersToTwip(25),
-                right: convertMillimetersToTwip(25)
-              }
-            }
-          },
-          children
-        }]
-      });
-
-      return await packDocument(doc);
-    }
-
-    const children = [];
-
-    // 标题
-    children.push(new Paragraph({
-      children: [new TextRun({ text: title || '试卷', font: "宋体", size: 32, bold: true, color: "000000" })],
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 240 }
-    }));
-
-    let qNum = 0;
-
-    for (const qtype of typeOrder) {
-      const questions = results[qtype];
-      if (!questions || questions.length === 0) continue;
-
-      const header = typeHeaders[qtype] || qtype;
-      const count = questions.length;
-
-      children.push(new Paragraph({
-        children: [new TextRun({ text: `${header}（本大题共${count}小题）`, font: "宋体", size: 28, bold: true, color: "000000" })],
-        spacing: { after: 120 }
-      }));
-
-      for (const q of questions) {
-        qNum++;
-        const stemContent = questionContent(q);
-        // 「有选项就输出选项」优先于按题型的分支：待归类槽里的题（配比小题等）
-        // 也带共用备选答案，旧实现只认单选/多选，待归类题选项全丢。
-        const questionOptions = q.options || [];
-        const hasOptions = questionOptions.length > 0;
-
-        if (qtype === '单选' || qtype === '多选' || hasOptions) {
-          children.push(new Paragraph({
-            children: await buildRichRuns(stemContent, `${qNum}. `),
-            spacing: { after: 40 }
-          }));
-          const options = questionOptions;
-          if (options.length > 0) {
-            const maxLen = Math.max(...options.map(o => (o.text || '').length));
-            const useVertical = maxLen > 25;
-
-            if (useVertical) {
-              for (const opt of options) {
-                children.push(new Paragraph({
-                  children: await buildRichRuns(optionContent(opt), `${opt.letter}. `),
-                  spacing: { after: 40 }
-                }));
-              }
-            } else {
-              for (let i = 0; i < options.length; i += 2) {
-                const left = options[i];
-                const right = options[i + 1];
-                const leftRuns = await buildRichRuns(optionContent(left), `${left.letter}. `);
-                if (right) {
-                  const rightRuns = await buildRichRuns(optionContent(right), `${right.letter}. `);
-                  const tabRun = new TextRun({ text: '\t', font: "宋体", size: 24 });
-                  children.push(new Paragraph({
-                    children: [...leftRuns, tabRun, ...rightRuns],
-                    tabStops: [{ type: TabStopType.LEFT, position: 4500 }],
-                    spacing: { after: 40 }
-                  }));
-                } else {
-                  children.push(new Paragraph({
-                    children: leftRuns,
-                    spacing: { after: 40 }
-                  }));
-                }
-              }
-            }
-            children.push(new Paragraph({ children: [], spacing: { after: 80 } }));
-          }
-        } else if (qtype === '填空') {
-          children.push(new Paragraph({
-            children: await buildRichRuns(stemContent, `${qNum}. `),
-            spacing: { after: 40 }
-          }));
-          children.push(new Paragraph({ children: [], spacing: { after: 120 } }));
-        } else if (qtype === '判断') {
-          // 输出题干，题干末尾追加判断括号，避免重复输出
-          const judgeRuns = await buildRichRuns(stemContent, `${qNum}. `);
-          judgeRuns.push(new TextRun({ text: '（  ）', font: "宋体", size: 24 }));
-          children.push(new Paragraph({
-            children: judgeRuns,
-            spacing: { after: 120 }
-          }));
-        } else if (qtype === '简答') {
-          children.push(new Paragraph({
-            children: await buildRichRuns(stemContent, `${qNum}. `),
-            spacing: { after: 40 }
-          }));
-          for (let i = 0; i < 8; i++) {
-            children.push(new Paragraph({
-              children: [new TextRun({ text: '', font: "宋体", size: 24 })],
-              spacing: { after: 40 }
-            }));
-          }
-          children.push(new Paragraph({ children: [], spacing: { after: 80 } }));
-        }
-      }
-    }
-
-    // 答案页
-    if (withAnswers) {
-      children.push(new Paragraph({
-        children: [new PageBreak()],
-        spacing: { after: 0 }
-      }));
-      children.push(new Paragraph({
-        children: [new TextRun({ text: '参考答案', font: "宋体", size: 32, bold: true, color: "000000" })],
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 240 }
-      }));
-      let aNum = 0;
-      for (const qtype of typeOrder) {
-        const questions = results[qtype];
-        if (!questions || questions.length === 0) continue;
-        const header = typeHeaders[qtype] || qtype;
-        children.push(new Paragraph({
-          children: [new TextRun({ text: header, font: "宋体", size: 28, bold: true, color: "000000" })],
-          spacing: { after: 120 }
-        }));
-        for (const q of questions) {
-          aNum++;
-          const answerRich = answerContent(q);
-          const answerRuns = await buildRichRuns(answerRich);
-          if (answerRuns.length === 0) {
-            answerRuns.push(new TextRun({ text: unavailableCorrectAnswerText(q), font: "宋体", size: 24 }));
-          }
-          children.push(new Paragraph({
-            children: [new TextRun({ text: `${aNum}. `, font: "宋体", size: 24 }), ...answerRuns],
-            spacing: { after: 60 }
-          }));
-        }
-      }
-    }
-
-    // 错题汇总（Word 试卷）
-    if (withWrong) {
-      let hasWrong = false;
-      for (const qtype of typeOrder) {
-        const questions = results[qtype];
-        if (!questions) continue;
-        for (const q of questions) {
-          if (q.isWrong) { hasWrong = true; break; }
-        }
-        if (hasWrong) break;
-      }
-
-      if (hasWrong) {
-        children.push(new Paragraph({
-          children: [new PageBreak()],
-          spacing: { after: 0 }
-        }));
-        children.push(new Paragraph({
-          children: [new TextRun({ text: '错题汇总', font: "宋体", size: 32, bold: true, color: "000000" })],
-          alignment: AlignmentType.CENTER,
-          spacing: { after: 240 }
-        }));
-
-        let globalNum = 0;
-        for (const qtype of typeOrder) {
-          const questions = results[qtype];
-          if (!questions || questions.length === 0) continue;
-          if (qtype === '简答') { globalNum += questions.length; continue; }
-
-          const header = typeHeaders[qtype] || qtype;
-          let sectionHasWrong = false;
-          for (const q of questions) {
-            if (q.isWrong) { sectionHasWrong = true; break; }
-          }
-          if (!sectionHasWrong) { globalNum += questions.length; continue; }
-
-          children.push(new Paragraph({
-            children: [new TextRun({ text: header, font: "宋体", size: 28, bold: true, color: "000000" })],
-            spacing: { after: 120 }
-          }));
-
-          for (const q of questions) {
-            globalNum++;
-            if (!q.isWrong) continue;
-            children.push(new Paragraph({
-              children: await buildRichRuns(questionContent(q), `${globalNum}. `),
-              spacing: { after: 40 }
-            }));
-            const options = q.options || [];
-            if (options.length > 0) {
-              for (const opt of options) {
-                children.push(new Paragraph({
-                  children: await buildRichRuns(optionContent(opt), `${opt.letter}. `),
-                  spacing: { after: 40 }
-                }));
-              }
-            }
-            children.push(new Paragraph({
-              children: [new TextRun({ text: `我的答案: ${q.myAnswer || '无'}`, font: "宋体", size: 24, color: "DC2626" })],
-              spacing: { after: 40 }
-            }));
-            const correctRuns = await buildRichRuns(answerContent(q));
-            if (correctRuns.length === 0) {
-              correctRuns.push(new TextRun({ text: unavailableCorrectAnswerText(q), font: "宋体", size: 24, color: "16A34A" }));
-            }
-            children.push(new Paragraph({
-              children: [new TextRun({ text: '正确答案: ', font: "宋体", size: 24, color: "16A34A" }), ...correctRuns],
-              spacing: { after: 120 }
-            }));
-          }
-        }
-      }
-    }
-
-    const doc = new Document({
-      sections: [{
-        properties: {
-          page: {
-            margin: {
-              top: convertMillimetersToTwip(25),
-              bottom: convertMillimetersToTwip(25),
-              left: convertMillimetersToTwip(25),
-              right: convertMillimetersToTwip(25)
-            }
-          }
-        },
-        children
-      }]
-    });
-
-    return await packDocument(doc);
   }
 
   // ==================== 批量提取的节奏与限速（全局配置） ====================
@@ -11199,114 +10646,9 @@ Typr["U"] = {
 
   const BATCH_RISK_PATTERN = /403|429|captcha|验证码|请稍后再试|操作过于频繁|访问频繁|toomanyrequests|frequent/i;
 
-  // ==================== UI 创建 ====================
-  let extractedData = null;
-  // null 代表“全部题目”；Set 则保存用户在编辑器中勾选、用于导出/复制/存题库的题目。
-  // 选择范围仅作用于当前面板数据，不会删除未勾选题目。
-  let selectedExportQuestionKeys = null;
-
-  // 题型筛选：null 代表“全部题型”。用户在面板统计区点某个题型卡片后，
-  // 编辑器、预览、导出、复制、存题库都只处理该题型。
-  // 这层筛选与 selectedExportQuestionKeys（逐题勾选）是正交的：
-  // 前者按题型缩小范围，后者按题目缩小范围。
-  let activeTypeFilter = null;
-
-  function exportQuestionKey(type, question) {
-    return bankQuestionIdentity(type, question);
-  }
-
-  function resetExportQuestionSelection() {
-    selectedExportQuestionKeys = null;
-  }
-
-  // 按题型筛选后的数据。filterType 为 null 时原样返回。
-  function filterDataByType(data = extractedData, filterType = activeTypeFilter) {
-    if (!data || !data.results || !filterType) return data;
-    if (!data.results[filterType] || !data.results[filterType].length) return null;
-    const typeOrder = (data.typeOrder || QUESTION_BANK_SLOTS).filter(type => type === filterType);
-    return createExtractedDataFromResults({ [filterType]: data.results[filterType] }, typeOrder, data.title);
-  }
-
-  function getSelectedQuestionCount(data = extractedData) {
-    if (!data || !data.results) return 0;
-    // 题型筛选优先：先按题型缩小范围，再按逐题勾选缩小范围。
-    // 与 getSelectedExtractedData 的顺序保持一致，否则面板上显示的
-    // “导出范围：已选 N 题”会和实际导出的题数对不上。
-    const typed = filterDataByType(data);
-    if (!typed || !typed.results) return 0;
-    if (selectedExportQuestionKeys === null) {
-      return Object.values(typed.results).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
-    }
-    let count = 0;
-    (typed.typeOrder || Object.keys(typed.results)).forEach(type => {
-      (typed.results[type] || []).forEach(question => {
-        if (selectedExportQuestionKeys.has(exportQuestionKey(type, question))) count++;
-      });
-    });
-    return count;
-  }
-
-  function getSelectedExtractedData(data = extractedData) {
-    // 先按题型筛选（面板统计区点选），再按题目勾选筛选。
-    const typed = filterDataByType(data);
-    if (!typed || !typed.results) return null;
-    if (selectedExportQuestionKeys === null) return typed;
-    // 用 QUESTION_BANK_SLOTS（含待归类）而不是 QUESTION_BANK_TYPES：
-    // 否则在编辑器里勾选过题目后，待归类题会被整类丢掉。
-    const results = Object.fromEntries(QUESTION_BANK_SLOTS.map(type => [type,
-      (typed.results[type] || []).filter(question => selectedExportQuestionKeys.has(exportQuestionKey(type, question)))
-    ]));
-    const typeOrder = (typed.typeOrder || QUESTION_BANK_SLOTS).filter(type => results[type] && results[type].length);
-    return createExtractedDataFromResults(results, typeOrder, typed.title);
-  }
-
-  function updateExportSelectionSummary() {
-    const summary = document.getElementById('xxt-selection-summary');
-    if (!summary || !extractedData) return;
-    const selected = getSelectedQuestionCount(extractedData);
-    const total = extractedData.total || 0;
-    // 题型筛选生效时，明确告诉用户「当前只导出某一题型」，
-    // 否则「已选 25 / 500 题」会让人以为漏选了 475 道。
-    const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
-    if (activeTypeFilter) {
-      const label = typeLabels[activeTypeFilter] || activeTypeFilter;
-      summary.textContent = `导出范围：仅${label} ${selected} 题（共 ${total} 题）`;
-      summary.classList.add('xxt-selection-limited');
-      return;
-    }
-    summary.textContent = selected === total ? `导出范围：全部 ${total} 题` : `导出范围：已选 ${selected} / ${total} 题`;
-    summary.classList.toggle('xxt-selection-limited', selected !== total);
-  }
-  // createPanel 会被 MutationObserver 重复调用；共享控制器管理只注册一次的全局 UI 事件
-  const uiEventController = new AbortController();
-
-  let _creatingPanel = false;
-  // 顶层的任务切换监听器也需要知道批量流程是否正在运行。不能把状态只
-  // 声明在 createPanel 内，否则外层监听器会在页面切换时抛 ReferenceError。
-  let batchExtractionRun = null;
-
-  // createPanel 会在第一行访问 observer，必须在使用前声明。
-  // 之前把它放在文件末尾，导致 createPanel() 一进来就抛
-  // ReferenceError: Cannot access 'observer' before initialization，
-  // 面板能渲染但事件绑定全部中断 —— 所有按钮点不动就是这么来的。
-  let observer = null;
-  let initTimer = null;
-
-  function createPanel() {
-    if (_creatingPanel) return;
-    if (document.getElementById('xxt-panel')) return;
-
-    _creatingPanel = true;
-    // 不断开 observer：面板被页面脚本删掉后，observer 仍然存活才能重建。
-    // 旧实现在这里 disconnect() 并置 null，而末尾挂载处又写 `if (observer) return;`，
-    // 两者叠加导致面板一旦被删就永久消失。
-    // 只把待执行的重建定时器清掉，避免自己触发的变更又排队一次。
-    if (initTimer) { clearTimeout(initTimer); initTimer = null; }
-
-    const panel = document.createElement('div');
-    panel.id = 'xxt-panel';
-    panel.classList.add('xxt-own-ui');
-    panel.innerHTML = `
+  // XXT_PANEL_HTML：createPanel 里用到的静态 HTML 骨架。
+  // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
+  const XXT_PANEL_HTML = `
       <div class="xxt-header">
         <div class="xxt-brand">
           <span class="xxt-brand-icon" aria-hidden="true">
@@ -11425,7 +10767,1021 @@ Typr["U"] = {
         <button id="xxt-btnDownload" class="xxt-foot-btn" type="button">下载</button>
         <button id="xxt-btnCopy" class="xxt-foot-btn" type="button">复制文本</button>
       </div>
-    `;
+  `;
+
+  // XXT_SETTINGS_MODAL_HTML：createPanel 里用到的静态 HTML 骨架。
+  // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
+  const XXT_SETTINGS_MODAL_HTML = `
+      <div class="xxt-modal-box">
+        <div class="xxt-modal-header">
+          <h3>设置</h3>
+          <button class="xxt-modal-close" id="xxt-modal-close">&times;</button>
+        </div>
+        <div class="xxt-setting-row">
+          <span class="xxt-setting-label">主题</span>
+          <div class="xxt-theme-group" id="xxt-theme-group">
+            <button class="xxt-theme-btn" data-theme="auto">自动</button>
+            <button class="xxt-theme-btn" data-theme="light">浅色</button>
+            <button class="xxt-theme-btn" data-theme="dark">深色</button>
+          </div>
+        </div> 
+        <div class="xxt-setting-row">
+          <span class="xxt-setting-label">所有浮窗可拖拽</span>
+          <label class="xxt-toggle">
+            <input type="checkbox" id="xxt-chkDrag">
+            <div class="xxt-checkbox-wrap"></div>
+          </label>
+        </div>
+        <div class="xxt-setting-row">
+          <span class="xxt-setting-label">识别到题目自动提取</span>
+          <label class="xxt-toggle">
+            <input type="checkbox" id="xxt-chkAutoExtract">
+            <div class="xxt-checkbox-wrap"></div>
+          </label>
+        </div>
+        <div class="xxt-setting-row">
+          <span class="xxt-setting-label">记住面板位置</span>
+          <label class="xxt-toggle">
+            <input type="checkbox" id="xxt-chkRememberPos">
+            <div class="xxt-checkbox-wrap"></div>
+          </label>
+        </div>
+        <div class="xxt-setting-row">
+          <span class="xxt-setting-label">提取快捷键</span>
+          <div class="xxt-shortcut-display" id="xxt-shortcut-display">
+            <span class="xxt-shortcut-keys" id="xxt-shortcut-keys"></span>
+            <span class="xxt-shortcut-hint" id="xxt-shortcut-hint">点击修改</span>
+          </div>
+        </div>
+        <div class="xxt-setting-row">
+          <span class="xxt-setting-label">批量提取节奏</span>
+          <div class="xxt-theme-group" id="xxt-pacing-group">
+            <button class="xxt-theme-btn" data-pacing="safe">保守</button>
+            <button class="xxt-theme-btn" data-pacing="normal">标准</button>
+            <button class="xxt-theme-btn" data-pacing="fast">快速</button>
+          </div>
+        </div>
+        <div class="xxt-setting-row xxt-setting-storage">
+          <span class="xxt-setting-label">档位说明</span>
+          <span class="xxt-setting-value" id="xxt-pacing-info">—</span>
+        </div>
+        <div class="xxt-setting-row">
+          <span class="xxt-setting-label">AI 提供商</span>
+          <button type="button" id="xxt-ai-settings-btn" class="xxt-ai-open-btn">配置 OpenAI 兼容接口</button>
+        </div>
+        <div class="xxt-setting-row xxt-setting-storage">
+          <span class="xxt-setting-label">本地存储占用</span>
+          <span class="xxt-setting-value" id="xxt-storage-info">—</span>
+        </div>
+      </div>
+  `;
+
+  // XXT_HISTORY_MODAL_HTML：createPanel 里用到的静态 HTML 骨架。
+  // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
+  const XXT_HISTORY_MODAL_HTML = `
+      <div class="xxt-modal-box">
+        <div class="xxt-modal-header">
+          <h3>历史记录</h3>
+          <button class="xxt-modal-close" id="xxt-history-close">&times;</button>
+        </div>
+        <div class="xxt-history-list" id="xxt-history-list">
+          <div class="xxt-history-empty">暂无历史记录</div>
+        </div>
+      </div>
+  `;
+
+  // XXT_BATCH_MODAL_HTML：createPanel 里用到的静态 HTML 骨架。
+  // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
+  const XXT_BATCH_MODAL_HTML = `
+      <div class="xxt-batch-box" role="dialog" aria-modal="true" aria-labelledby="xxt-batch-title">
+        <div class="xxt-modal-header">
+          <h3 id="xxt-batch-title">📚 按课程任务点提取章节测验</h3>
+          <button class="xxt-modal-close" id="xxt-batch-close" type="button" aria-label="关闭">&times;</button>
+        </div>
+        <div class="xxt-batch-note" id="xxt-batch-note">正在从当前课程目录识别任务点。勾选后会读取每个任务点中的真实章节测验任务，再按任务逐个打开和累加提取。</div>
+        <div class="xxt-batch-toolbar">
+          <button type="button" id="xxt-batch-rescan">重新扫描目录</button>
+          <button type="button" id="xxt-batch-select-all">全选</button>
+          <button type="button" id="xxt-batch-select-none">取消全选</button>
+        </div>
+        <div class="xxt-batch-list" id="xxt-batch-list"></div>
+        <div class="xxt-batch-actions">
+          <div class="xxt-batch-progress" id="xxt-batch-progress"></div>
+          <button type="button" id="xxt-batch-stop" class="xxt-batch-stop xxt-hidden">停止</button>
+          <button type="button" id="xxt-batch-start">开始提取</button>
+        </div>
+      </div>
+  `;
+
+  // XXT_SAVE_BANK_MODAL_HTML：createPanel 里用到的静态 HTML 骨架。
+  // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
+  const XXT_SAVE_BANK_MODAL_HTML = `
+      <form class="xxt-save-bank-box" id="xxt-save-bank-form" role="dialog" aria-modal="true" aria-labelledby="xxt-save-bank-title">
+        <div class="xxt-modal-header">
+          <h3 id="xxt-save-bank-title">存入题库</h3>
+          <button type="button" class="xxt-modal-close" id="xxt-save-bank-close" aria-label="关闭">&times;</button>
+        </div>
+        <div class="xxt-save-bank-summary" id="xxt-save-bank-summary"></div>
+        <div class="xxt-save-bank-mode" role="group" aria-label="存入方式">
+          <button type="button" data-save-bank-mode="existing">存入已有题库</button>
+          <button type="button" data-save-bank-mode="new">新建题库</button>
+        </div>
+        <div id="xxt-save-bank-existing">
+          <div class="xxt-save-bank-field">
+            <label for="xxt-save-bank-select">选择目标题库</label>
+            <select id="xxt-save-bank-select" aria-label="目标题库"></select>
+          </div>
+        </div>
+        <div id="xxt-save-bank-new" class="xxt-hidden">
+          <div class="xxt-save-bank-field">
+            <label for="xxt-save-bank-name">新题库名称</label>
+            <input id="xxt-save-bank-name" type="text" maxlength="80" autocomplete="off" placeholder="例如：高等数学期末复习">
+          </div>
+        </div>
+        <div class="xxt-save-bank-hint" id="xxt-save-bank-hint"></div>
+        <div class="xxt-save-bank-actions">
+          <button type="button" class="xxt-save-bank-cancel" id="xxt-save-bank-cancel">取消</button>
+          <button type="submit" class="xxt-save-bank-confirm" id="xxt-save-bank-confirm">确认存入</button>
+        </div>
+      </form>
+  `;
+
+  // XXT_EDITOR_MODAL_HTML：createPanel 里用到的静态 HTML 骨架。
+  // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
+  const XXT_EDITOR_MODAL_HTML = `
+      <div class="xxt-editor-box">
+        <div class="xxt-modal-header">
+          <div class="xxt-editor-head">
+            <span class="xxt-editor-head-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/><path d="M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"/></svg>
+            </span>
+            <div class="xxt-editor-head-copy">
+              <h3>在线查看 / 编辑题目</h3>
+              <p class="xxt-editor-subtitle">可修改题干、选项和正确答案；勾选题目后，下载、复制和存入题库只使用所选题目。图片以〔图片1〕形式保留。</p>
+            </div>
+          </div>
+          <button class="xxt-modal-close" id="xxt-editor-close" type="button" aria-label="关闭窗口">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="xxt-editor-scroll">
+          <div class="xxt-editor-list" id="xxt-editor-list"></div>
+        </div>
+        <div class="xxt-editor-actions">
+          <span class="xxt-editor-hint">AI 结果与手动修改需点「保存修改」才会生效</span>
+          <span class="xxt-editor-total" id="xxt-editor-total"></span>
+          <button class="xxt-editor-cancel" id="xxt-editor-cancel" type="button">取消</button>
+          <button class="xxt-editor-save" id="xxt-editor-save" type="button">保存修改</button>
+        </div>
+      </div>
+  `;
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function batchQuestionCount(run) {
+    return Number(run && run.added || 0);
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function formatBatchLogTime(timestamp = Date.now()) {
+    const date = new Date(timestamp);
+    return [date.getHours(), date.getMinutes(), date.getSeconds()]
+      .map(value => String(value).padStart(2, '0')).join(':');
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function normalizeBatchText(value) {
+    return String(value || '').replace(/\s+/g, ' ').trim();
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function collectBatchCatalogDocuments() {
+    const docs = [];
+    const seen = new Set();
+    const visit = doc => {
+      if (!doc || seen.has(doc)) return;
+      seen.add(doc); docs.push(doc);
+      let frames = [];
+      try { frames = Array.from(doc.querySelectorAll('iframe')); } catch (e) { return; }
+      frames.forEach(frame => {
+        try { visit(frame.contentDocument || (frame.contentWindow && frame.contentWindow.document)); } catch (e) {}
+      });
+    };
+    visit(document);
+    return docs;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function findBatchClickTarget(node) {
+    if (!node || !node.closest) return node;
+    if (node.matches && node.matches('[onclick*="getTeacherAjax"]')) return node;
+    return node.closest('[onclick*="getTeacherAjax"]') || node;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function applyEditorAiExplanation(card, result) {
+    const input = card.querySelector('.xxt-editor-explanation');
+    if (!input) return false;
+    input.value = result.explanation;
+    card.dataset.hasExplanation = 'true';
+    if (Number.isFinite(Number(result.confidence))) {
+      card.dataset.aiExplanationConfidence = String(Number(result.confidence));
+    }
+    setEditorAiTip(card, 'AI 已填入解析，确认后点“保存修改”生效。', false);
+    return true;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function applyEditorAiAnswer(card, result) {
+    const answerInput = card.querySelector('.xxt-editor-answer');
+    if (!answerInput) return false;
+    answerInput.value = result.answer;
+    card.dataset.hasAnswer = 'true';
+    markAnswerOptions(card, result.answer);
+    if (result.explanation) {
+      card.dataset.aiExplanation = result.explanation;
+    }
+    if (Number.isFinite(Number(result.confidence))) {
+      card.dataset.aiConfidence = String(Number(result.confidence));
+    }
+    setEditorAiTip(card,
+      `AI 已填入：${result.answer}` +
+      (Number.isFinite(Number(result.confidence)) && Number(result.confidence) > 0 ? `（置信度 ${Math.round(Number(result.confidence) * 100)}%）` : '') +
+      (result.explanation ? `\n依据：${result.explanation}` : '') +
+      '\n请确认后点右下角“保存修改”才会生效。',
+      Number(result.confidence) > 0 && Number(result.confidence) < 0.6
+    );
+    return true;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function setEditorAiTip(card, text, isWarn = false) {
+    const tip = card.querySelector('.xxt-editor-ai-tip');
+    if (!tip) return;
+    if (!text) { tip.hidden = true; tip.textContent = ''; return; }
+    tip.hidden = false;
+    tip.classList.toggle('is-warn', !!isWarn);
+    tip.textContent = text;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function isEditorQuestionSelected(type, question) {
+    return selectedExportQuestionKeys === null || selectedExportQuestionKeys.has(exportQuestionKey(type, question));
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function markAnswerOptions(card, answerText) {
+    if (!card) return;
+    const letters = new Set(String(answerText || '').toUpperCase().match(/[A-H]/g) || []);
+    card.querySelectorAll('.xxt-editor-option').forEach(row => {
+      const letter = String(row.dataset.letter || '').toUpperCase();
+      row.classList.toggle('is-answer', letters.has(letter));
+    });
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function appendEditorOption(container, letter, value, sourceIndex = -1) {
+    const row = document.createElement('div');
+    row.className = 'xxt-editor-option';
+    row.dataset.letter = letter;
+    row.dataset.sourceIndex = String(sourceIndex);
+    const letterEl = document.createElement('span');
+    letterEl.className = 'xxt-editor-letter';
+    letterEl.textContent = `${letter}.`;
+    const input = document.createElement('textarea');
+    input.className = 'xxt-editor-option-input';
+    input.value = value || '';
+    input.rows = 1;
+    const remove = document.createElement('button');
+    remove.className = 'xxt-editor-remove';
+    remove.type = 'button';
+    remove.title = '删除选项';
+    remove.textContent = '×';
+    remove.addEventListener('click', () => {
+      row.remove();
+      Array.from(container.querySelectorAll('.xxt-editor-option')).forEach((item, i) => {
+        const next = String.fromCharCode(65 + i);
+        item.dataset.letter = next;
+        item.querySelector('.xxt-editor-letter').textContent = `${next}.`;
+      });
+      // 选项重排后字母变了，正确答案的高亮要跟着重算。
+      const hostCard = container.closest('.xxt-editor-card');
+      if (hostCard) markAnswerOptions(hostCard, (hostCard.querySelector('.xxt-editor-answer') || {}).value || '');
+    });
+    row.append(letterEl, input, remove);
+    container.appendChild(row);
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function makeEditorField(labelText, tagName, className, value) {
+    const wrap = document.createElement('div');
+    const label = document.createElement('label');
+    label.className = 'xxt-editor-label';
+    label.textContent = labelText;
+    const field = document.createElement(tagName);
+    field.className = className;
+    field.value = value || '';
+    wrap.append(label, field);
+    return { wrap, field };
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function applyAiReclassification(active, entries) {
+    const moves = entries.filter(e => e.reclassifyTo && e.reclassifyTo !== e.type);
+    if (!moves.length) return 0;
+
+    // 先取出题对象（连同原下标），避免移动过程中丢失引用。
+    const jobs = [];
+    moves.forEach(entry => {
+      const list = active.results[entry.type];
+      const at = locateBankQuestionIndex(list, entry);
+      if (at < 0) return;
+      jobs.push({ entry, question: list[at] });
+    });
+    if (!jobs.length) return 0;
+
+    // 按原槽位分组、index 降序删除
+    const byType = new Map();
+    jobs.forEach(job => {
+      if (!byType.has(job.entry.type)) byType.set(job.entry.type, []);
+      byType.get(job.entry.type).push(job);
+    });
+    byType.forEach((group, type) => {
+      const list = active.results[type];
+      group.sort((a, b) => list.indexOf(b.question) - list.indexOf(a.question));
+      group.forEach(job => {
+        const at = list.indexOf(job.question);
+        if (at >= 0) list.splice(at, 1);
+      });
+    });
+
+    // 再写入目标槽位
+    jobs.forEach(({ entry, question }) => {
+      const targetType = entry.reclassifyTo;
+      if (!Array.isArray(active.results[targetType])) active.results[targetType] = [];
+      question.typeConfidence = Number(entry.confidence) >= 0.6 ? 'high' : 'low';
+      question.typeReason = entry.reason || 'AI 归类';
+      question.typeSource = 'ai';
+      question.suggestedType = '';
+      if (entry.answer) {
+        question.correctAnswer = entry.answer;
+        question.correctAnswerContent = [{ type: 'text', text: entry.answer }];
+        question.answerSource = 'ai';
+        question.aiConfidence = entry.confidence;
+        question.aiUpdatedAt = new Date().toISOString();
+      }
+      active.results[targetType].push(question);
+    });
+
+    // 重建题型顺序
+    active.typeOrder = QUESTION_BANK_SLOTS.filter(type => (active.results[type] || []).length);
+    return jobs.length;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function locateBankQuestionIndex(list, entry) {
+    if (!Array.isArray(list)) return -1;
+    if (entry && entry.question && typeof entry.question === 'object') {
+      const at = list.indexOf(entry.question);
+      if (at >= 0) return at;
+    }
+    if (entry && entry.identity) {
+      const at = list.findIndex(question => {
+        try { return bankQuestionIdentity(entry.type, question) === entry.identity; } catch (e) { return false; }
+      });
+      if (at >= 0) return at;
+      // 有身份但库里已经没有这道题（被删除/被去重），按已失效处理。
+      if (Number.isFinite(Number(entry.index))) return -1;
+    }
+    const index = Number(entry && entry.index);
+    return Number.isInteger(index) && index >= 0 && index < list.length ? index : -1;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function getCurrentExtractedQuestionCount() {
+    return Object.values((extractedData && extractedData.results) || {}).reduce((sum, list) =>
+      sum + (Array.isArray(list) ? list.length : 0), 0);
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function bankTextToHtml(value, emptyText = '') {
+    const text = String(value || '').trim();
+    return text
+      ? escapeHtml(text).replace(/\r\n?|\n/g, '<br>')
+      : '<span class="xxt-bank-muted">' + escapeHtml(emptyText) + '</span>';
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function bankContentDisplayText(content, fallback = '') {
+    const source = hasRichContent(content) ? content : [];
+    const text = richContentToText(source, (url, part) => {
+      const alt = String((part && part.alt) || '').replace(/\s+/g, ' ').trim();
+      return '\n[图片' + (alt ? '：' + alt : '') + ']\n';
+    }).replace(/\n{3,}/g, '\n\n').trim();
+    return text || String(fallback || '').trim();
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function bankSimilarityText(a, b) {
+    const left = normalizeBankComparableText(a);
+    const right = normalizeBankComparableText(b);
+    if (!left && !right) return 1;
+    if (!left || !right) return 0;
+    if (left === right) return 1;
+    const maxLength = Math.max(left.length, right.length);
+    const bigramScore = bankBigramSimilarity(left, right);
+    const containedScore = left.includes(right) || right.includes(left)
+      ? Math.min(left.length, right.length) / maxLength * .2 : 0;
+    // 低相似候选直接返回快速分数；大题库对比时绝大部分题目都会在这里结束。
+    if (bigramScore < .12 && !containedScore) return bigramScore * .55;
+    const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+    const current = new Array(right.length + 1);
+    for (let i = 1; i <= left.length; i++) {
+      current[0] = i;
+      for (let j = 1; j <= right.length; j++) {
+        const cost = left[i - 1] === right[j - 1] ? 0 : 1;
+        current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+      }
+      for (let j = 0; j <= right.length; j++) previous[j] = current[j];
+    }
+    const levenshteinScore = 1 - previous[right.length] / maxLength;
+    return Math.min(1, levenshteinScore * .72 + bigramScore * .28 + containedScore);
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function bankBigramSimilarity(left, right) {
+    const counts = new Map();
+    for (let i = 0; i < left.length - 1; i++) {
+      const gram = left.slice(i, i + 2); counts.set(gram, (counts.get(gram) || 0) + 1);
+    }
+    let intersection = 0;
+    for (let i = 0; i < right.length - 1; i++) {
+      const gram = right.slice(i, i + 2);
+      if (counts.get(gram)) { intersection++; counts.set(gram, counts.get(gram) - 1); }
+    }
+    const total = Math.max(1, left.length + right.length - 2 - intersection);
+    return intersection / total;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function normalizeBankComparableText(value) {
+    return String(value || '')
+      .replace(/^\s*\d+\s*[.、．]\s*/, '')
+      .replace(/[（(\[【]\s*(?:单选|多选|判断|填空|简答|名词解释|论述|计算|配伍|案例|问答)\s*题?\s*[）)\]】]\s*/gi, '')
+      .replace(/[\s\p{P}\p{S}]/gu, '')
+      .toLowerCase()
+      // 限制比较长度，避免“50 道页面题 × 数千道题库题”触发巨量矩阵计算。
+      .slice(0, 360);
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function uniqueImportedBankName(state, requestedName) {
+    const base = String(requestedName || '导入题库').trim().substring(0, 80) || '导入题库';
+    if (!state.banks.some(bank => bank.name === base)) return base;
+    let suffix = 2;
+    while (suffix < 10000) {
+      const postfix = `（${suffix++}）`;
+      const candidate = `${base.substring(0, Math.max(1, 80 - postfix.length))}${postfix}`;
+      if (!state.banks.some(bank => bank.name === candidate)) return candidate;
+    }
+    return `导入题库-${Date.now()}`;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function isSupportedQuestionBankImport(raw) {
+    if (Array.isArray(raw)) return true;
+    if (!raw || typeof raw !== 'object') return false;
+    if (raw.bank || Array.isArray(raw.banks) || Array.isArray(raw.questions) || Array.isArray(raw.results) || Array.isArray(raw.items)) return true;
+    return Object.values(raw).some(value => Array.isArray(value));
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function downloadQuestionBankFile(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = String(filename || '学习通题库').replace(/[\\/:*?"<>|]/g, '_');
+    document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function bankQuestionKey(type, index) {
+    return `${type}\u0001${index}`;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function mergeBatchChapterResult(run, source, entry) {
+    const chapterData = createExtractedDataFromResults(source.results, source.typeOrder, entry.label);
+    const temporaryBank = {
+      id: 'batch-temporary', name: '批量章节测验', createdAt: '', updatedAt: '',
+      results: run.results, typeOrder: run.typeOrder
+    };
+    const merged = mergeExtractedDataIntoBank(temporaryBank, chapterData);
+    run.results = merged.bank.results;
+    run.typeOrder = merged.bank.typeOrder;
+    run.added += merged.added;
+    run.skipped += merged.skipped;
+    run.answersFilled += merged.answersFilled;
+    return chapterData.total;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  async function extractFromBatchTaskFrame(frame) {
+    if (!frame) return emptyExtractResult();
+    try {
+      const doc = frame.contentDocument;
+      if (!doc) return emptyExtractResult();
+      await prepareFontCipherDecoder(doc);
+      return extractFromRoot(doc);
+    } catch (e) { return emptyExtractResult(); }
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  async function extractFromVisibleBatchPage() {
+    const docs = collectBatchVisibleDocuments();
+    // 内层题目页面优先，避免外层仍保留上一份题目的容器影响结果。
+    for (let index = docs.length - 1; index >= 0; index--) {
+      const doc = docs[index];
+      try {
+        await prepareFontCipherDecoder(doc);
+        const result = extractFromRoot(doc);
+        if (hasQuestions(result)) return result;
+      } catch (e) {}
+    }
+    return emptyExtractResult();
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function findBatchNativeTaskTab(task) {
+    const expectedChapterId = String(task && (task.taskPointId || task.knowledgeId) || '');
+    const tabs = getBatchNativeTaskTabs({ knowledgeId: expectedChapterId });
+    const exact = tabs.find(tabInfo =>
+      (task && task.nativeTab && tabInfo.tab === task.nativeTab) ||
+      (task && task.nativeTabSignature && tabInfo.signature === task.nativeTabSignature) ||
+      (task && Number.isInteger(task.nativeTabIndex) && tabInfo.tabIndex === task.nativeTabIndex && isBatchChapterTestTab(tabInfo))
+    );
+    return exact || tabs.find(isBatchChapterTestTab) || null;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function findBatchTaskFrame(task) {
+    const targetJobId = String(task && (task.jobId || task.attachment && (task.attachment.jobid || task.attachment.property && task.attachment.property._jobid) || '') || '');
+    if (!targetJobId) return null;
+    const frames = [];
+    const visit = doc => {
+      if (!doc) return;
+      try {
+        Array.from(doc.querySelectorAll('iframe:not([data-xxt-batch-frame])')).forEach(frame => {
+          if (getBatchFrameJobId(frame) === targetJobId) frames.push(frame);
+          try { visit(frame.contentDocument); } catch (e) {}
+        });
+      } catch (e) {}
+    };
+    visit(document);
+    return frames[0] || null;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function getBatchFrameJobId(frame) {
+    let current = frame;
+    for (let depth = 0; current && depth < 3; depth++, current = current.parentElement) {
+      const raw = current.getAttribute && current.getAttribute('data') || '';
+      try {
+        const payload = JSON.parse(raw);
+        const parsedJobId = payload && (payload.jobid || payload._jobid);
+        if (parsedJobId) return String(parsedJobId);
+      } catch (e) {}
+      const match = raw.match(/["']?(?:jobid|_jobid)["']?\s*[=:]\s*["']?([^,"'}\s]+)["']?/i);
+      if (match) return String(match[1]);
+      try {
+        const href = current.contentWindow && current.contentWindow.location.href || '';
+        const params = new URL(href, location.href).searchParams;
+        const jobId = params.get('jobId') || params.get('jobid');
+        if (jobId) return String(jobId);
+      } catch (e) {}
+    }
+    return '';
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function collectBatchVisibleDocuments() {
+    const docs = [];
+    const seen = new Set();
+    const visit = doc => {
+      if (!doc || seen.has(doc)) return;
+      seen.add(doc); docs.push(doc);
+      try { Array.from(doc.querySelectorAll('iframe')).forEach(frame => visit(frame.contentDocument)); } catch (e) {}
+    };
+    visit(document);
+    return docs;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function clearBatchVisibleTask(run) {
+    if (run) run.activeFrame = null;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function currentBatchQuestionSignature() {
+    const top = extractFromRoot(document);
+    if (hasQuestions(top)) return iframeDataSignature(top);
+    return iframeDataSignature(window.__xxt_iframe_data);
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function batchVisibilityMultiplier() {
+    try {
+      if (document.hidden) return 1.5 + Math.random() * 1.5;
+    } catch (e) {}
+    return 1;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function currentBatchProfile() {
+    const key = (currentSettings.batchPacing && BATCH_PACING_PROFILES[currentSettings.batchPacing])
+      ? currentSettings.batchPacing : 'safe';
+    return { key, ...BATCH_PACING_PROFILES[key] };
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function batchRandomBetween(range) {
+    const min = Math.max(0, Number(range && range[0]) || 0);
+    const max = Math.max(min, Number(range && range[1]) || min);
+    return Math.round(min + Math.random() * (max - min));
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function batchSleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function adoptSavedBatchProgress(saved) {
+    if (!saved) return null;
+    const selectedTaskPoints = Array.isArray(saved.taskPoints) ? saved.taskPoints : [];
+    const run = {
+      id: `batch-run-resume-${Date.now()}`,
+      running: false,
+      stopped: true,
+      title: saved.title || '',
+      results: {},
+      typeOrder: Array.isArray(saved.typeOrder) && saved.typeOrder.length
+        ? saved.typeOrder.filter(type => QUESTION_BANK_SLOTS.includes(type))
+        : QUESTION_BANK_SLOTS.filter(type => ((saved.results || {})[type] || []).length),
+      added: Number(saved.added) || 0,
+      skipped: Number(saved.skipped) || 0,
+      answersFilled: Number(saved.answersFilled) || 0,
+      completed: Number(saved.completed) || 0,
+      taskPointsCompleted: Number(saved.taskPointsCompleted) || 0,
+      failed: Number(saved.failed) || 0,
+      selectedTaskPoints,
+      nextIndex: Math.max(0, Number(saved.nextIndex) || 0),
+      logs: Array.isArray(saved.logs) ? saved.logs.slice() : [],
+      restoredAt: saved.savedAtText || ''
+    };
+    QUESTION_BANK_SLOTS.forEach(type => {
+      run.results[type] = ((saved.results || {})[type] || []).filter(Boolean);
+    });
+    return run;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function getBatchNativeTaskIds(tabInfo) {
+    const source = `${tabInfo && tabInfo.onclick || ''} ${tabInfo && tabInfo.tab && tabInfo.tab.outerHTML || ''}`;
+    const jobMatch = source.match(/(?:jobid|_jobid)\s*[=:]\s*['"]?([^,'"}\s]+)/i) || source.match(/\b(work-[a-z0-9-]{8,})\b/i);
+    const workMatch = source.match(/(?:workid|workId)\s*[=:]\s*['"]?(?:work-)?([^,'"}\s]+)/i);
+    const jobId = String(jobMatch && jobMatch[1] || '');
+    return {
+      jobId,
+      workId: String(workMatch && workMatch[1] || jobId).replace(/^work-/, '')
+    };
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function isBatchChapterTestTab(tabInfo) {
+    const source = normalizeBatchText(`${tabInfo && tabInfo.text || ''} ${tabInfo && tabInfo.onclick || ''}`);
+    return /章节\s*(?:测验|测试)/i.test(source);
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function getBatchNativeTaskTabs(entry) {
+    const expectedChapterId = String(entry && entry.knowledgeId || '');
+    const tabs = [];
+    const seen = new Set();
+    for (const doc of collectBatchCatalogDocuments()) {
+      try {
+        const currentChapterId = String(doc.querySelector('#curChapterId') && doc.querySelector('#curChapterId').value || '');
+        const nodes = Array.from(doc.querySelectorAll('#prev_tab .prev_ul li, .prev_ul li'));
+        if (!nodes.length) continue;
+        const belongsToChapter = !expectedChapterId || currentChapterId === expectedChapterId || nodes.some(node => (node.getAttribute('onclick') || '').includes(expectedChapterId));
+        if (!belongsToChapter) continue;
+        nodes.forEach((tab, tabIndex) => {
+          if (seen.has(tab)) return;
+          seen.add(tab);
+          const onclick = tab.getAttribute('onclick') || '';
+          const text = normalizeBatchText([
+            tab.getAttribute('title') || '',
+            tab.getAttribute('aria-label') || '',
+            tab.getAttribute('data-title') || '',
+            tab.getAttribute('data-name') || '',
+            tab.textContent || ''
+          ].join(' '));
+          tabs.push({
+            tab, tabIndex, onclick, text,
+            signature: `${tab.id || ''}\u001f${onclick}\u001f${text}`,
+            chapterId: currentChapterId || expectedChapterId
+          });
+        });
+      } catch (e) {}
+    }
+    return tabs;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  async function waitForBatchTaskPointActive(entry, timeout = 3500) {
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < timeout) {
+      if (findBatchActiveCatalog(entry)) return true;
+      await batchSleep(180);
+    }
+    return false;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function findBatchNativeNextButton(host) {
+    try {
+      const doc = host && host.document;
+      if (!doc) return null;
+      const direct = doc.querySelector('#prevNextFocusNext, [id*="prevNextFocusNext"]');
+      if (direct && !direct.disabled && direct.getAttribute('aria-disabled') !== 'true') return direct;
+      return Array.from(doc.querySelectorAll('button, a, input[type="button"], [role="button"]')).find(node => {
+        const text = normalizeBatchText(`${node.getAttribute('title') || ''} ${node.getAttribute('aria-label') || ''} ${node.value || ''} ${node.textContent || ''}`);
+        return /下一节/.test(text) && !node.disabled && node.getAttribute('aria-disabled') !== 'true';
+      }) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function getBatchCurrentChapterId(host) {
+    try {
+      const input = host && host.document && host.document.querySelector('#curChapterId');
+      return String(input && input.value || '');
+    } catch (e) {
+      return '';
+    }
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function findBatchDialogNextButton(container) {
+    if (!container) return null;
+    let nodes = [];
+    try {
+      nodes = Array.from(container.querySelectorAll('button, a, input[type="button"], input[type="submit"], [role="button"], span, div, label'));
+    } catch (e) { return null; }
+    const matches = nodes.filter(node => {
+      const text = normalizeBatchText(node.textContent || node.value || '');
+      if (!/^下一节$/.test(text)) return false;
+      if (node.children && node.children.length > 0) {
+        // 允许 `<button><span>下一节</span></button>`，但不要选到外层容器。
+        const innerMatch = Array.from(node.children).some(child => /^下一节$/.test(normalizeBatchText(child.textContent || '')));
+        if (!innerMatch) return false;
+      }
+      return isBatchNodeVisible(node);
+    });
+    if (!matches.length) return null;
+    // 取层级最深（最贴近按钮本体）的那个，避免点到包裹层。
+    return matches.sort((a, b) => {
+      const depthOf = node => { let depth = 0, cur = node; while (cur && cur !== container) { depth++; cur = cur.parentElement; } return depth; };
+      return depthOf(b) - depthOf(a);
+    })[0];
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function isBatchNodeVisible(node) {
+    try {
+      if (!node || !node.getBoundingClientRect) return false;
+      const rect = node.getBoundingClientRect();
+      if (rect.width < 4 || rect.height < 4) return false;
+      const view = node.ownerDocument && node.ownerDocument.defaultView;
+      const style = view && view.getComputedStyle ? view.getComputedStyle(node) : null;
+      if (!style) return true;
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      if (Number(style.opacity) === 0) return false;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function findBatchActiveCatalog(entry) {
+    const id = `cur${entry.knowledgeId}`;
+    return collectBatchCatalogDocuments().some(doc => {
+      try { return !!doc.getElementById(id) || !!doc.querySelector(`.posCatalog_active[id="${id}"]`); } catch (e) { return false; }
+    });
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function extractBalancedObject(source, startAt) {
+    const start = source.indexOf('{', startAt);
+    if (start < 0) return '';
+    let depth = 0; let quote = ''; let escaped = false;
+    for (let i = start; i < source.length; i++) {
+      const ch = source[i];
+      if (quote) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === quote) quote = '';
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}' && --depth === 0) return source.slice(start, i + 1);
+    }
+    return '';
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function getBatchEntryLabel(node) {
+    const text = normalizeBatchText(node && node.textContent);
+    return text && text.length <= 180 ? text : '未命名任务点';
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function questionSimilarity(type, pageQuestion, bankQuestion) {
+    const stemScore = bankSimilarityText(richTextOnly(questionContent(pageQuestion)), richTextOnly(questionContent(bankQuestion)));
+    if (stemScore < .6) return stemScore * .8;
+    const pageOptions = (pageQuestion.options || []).map(option => richTextOnly(optionContent(option))).join('|');
+    const bankOptions = (bankQuestion.options || []).map(option => richTextOnly(optionContent(option))).join('|');
+    const optionScore = pageOptions || bankOptions ? bankSimilarityText(pageOptions, bankOptions) : 1;
+    return stemScore * .8 + optionScore * .2;
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function isBatchIframeMessageForRun(run) {
+    if (!run) return false;
+    if (!run.expectedTargetUrl) return !!(run.activeTask && isBatchNativeTaskActive(run.activeTask));
+    const href = window.__xxt_iframe_context && window.__xxt_iframe_context.href || '';
+    if (!href) return false;
+    try {
+      const expected = new URL(run.expectedTargetUrl, location.href);
+      const expectedWorkId = expected.searchParams.get('workId') || expected.searchParams.get('workid') || '';
+      const expectedPath = expected.pathname.replace(/\/$/, '');
+      return href.includes(expectedPath) && (!expectedWorkId || href.includes(expectedWorkId));
+    } catch (e) { return false; }
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function isBatchVisibleNavigationReady(run) {
+    if (!run) return false;
+    if (!run.expectedTargetUrl) return !!(run.activeTask && isBatchNativeTaskActive(run.activeTask));
+    let expected;
+    try { expected = new URL(run.expectedTargetUrl, location.href); } catch (e) { return false; }
+    const expectedWorkId = expected.searchParams.get('workId') || expected.searchParams.get('workid') || '';
+    const expectedPath = expected.pathname.replace(/\/$/, '');
+    if (run.activeFrame) {
+      try {
+        const href = run.activeFrame.contentWindow && run.activeFrame.contentWindow.location.href || '';
+        const ready = !run.activeFrame.contentDocument || run.activeFrame.contentDocument.readyState === 'complete';
+        if (ready && expectedWorkId && href.includes(expectedWorkId) && href.includes(expectedPath)) return true;
+      } catch (e) {}
+    }
+    return collectBatchVisibleDocuments().some(doc => {
+      try {
+        const href = doc.defaultView && doc.defaultView.location.href || '';
+        return href && href.includes(expectedPath) && (!expectedWorkId || href.includes(expectedWorkId));
+      } catch (e) { return false; }
+    });
+  }
+
+  // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  function isBatchNativeTaskActive(task) {
+    const nativeTab = findBatchNativeTaskTab(task);
+    const tab = nativeTab && nativeTab.tab;
+    if (!tab) return false;
+    try {
+      return !!(tab.classList && (tab.classList.contains('active') || tab.classList.contains('cur') || tab.classList.contains('current'))) || tab.getAttribute('aria-selected') === 'true';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // ==================== UI 创建 ====================
+  let extractedData = null;
+  // null 代表“全部题目”；Set 则保存用户在编辑器中勾选、用于导出/复制/存题库的题目。
+  // 选择范围仅作用于当前面板数据，不会删除未勾选题目。
+  let selectedExportQuestionKeys = null;
+
+  // 题型筛选：null 代表“全部题型”。用户在面板统计区点某个题型卡片后，
+  // 编辑器、预览、导出、复制、存题库都只处理该题型。
+  // 这层筛选与 selectedExportQuestionKeys（逐题勾选）是正交的：
+  // 前者按题型缩小范围，后者按题目缩小范围。
+  let activeTypeFilter = null;
+
+  function exportQuestionKey(type, question) {
+    return bankQuestionIdentity(type, question);
+  }
+
+  function resetExportQuestionSelection() {
+    selectedExportQuestionKeys = null;
+  }
+
+  // 按题型筛选后的数据。filterType 为 null 时原样返回。
+  function filterDataByType(data = extractedData, filterType = activeTypeFilter) {
+    if (!data || !data.results || !filterType) return data;
+    if (!data.results[filterType] || !data.results[filterType].length) return null;
+    const typeOrder = (data.typeOrder || QUESTION_BANK_SLOTS).filter(type => type === filterType);
+    return createExtractedDataFromResults({ [filterType]: data.results[filterType] }, typeOrder, data.title);
+  }
+
+  function getSelectedQuestionCount(data = extractedData) {
+    if (!data || !data.results) return 0;
+    // 题型筛选优先：先按题型缩小范围，再按逐题勾选缩小范围。
+    // 与 getSelectedExtractedData 的顺序保持一致，否则面板上显示的
+    // “导出范围：已选 N 题”会和实际导出的题数对不上。
+    const typed = filterDataByType(data);
+    if (!typed || !typed.results) return 0;
+    if (selectedExportQuestionKeys === null) {
+      return Object.values(typed.results).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+    }
+    let count = 0;
+    (typed.typeOrder || Object.keys(typed.results)).forEach(type => {
+      (typed.results[type] || []).forEach(question => {
+        if (selectedExportQuestionKeys.has(exportQuestionKey(type, question))) count++;
+      });
+    });
+    return count;
+  }
+
+  function getSelectedExtractedData(data = extractedData) {
+    // 先按题型筛选（面板统计区点选），再按题目勾选筛选。
+    const typed = filterDataByType(data);
+    if (!typed || !typed.results) return null;
+    if (selectedExportQuestionKeys === null) return typed;
+    // 用 QUESTION_BANK_SLOTS（含待归类）而不是 QUESTION_BANK_TYPES：
+    // 否则在编辑器里勾选过题目后，待归类题会被整类丢掉。
+    const results = Object.fromEntries(QUESTION_BANK_SLOTS.map(type => [type,
+      (typed.results[type] || []).filter(question => selectedExportQuestionKeys.has(exportQuestionKey(type, question)))
+    ]));
+    const typeOrder = (typed.typeOrder || QUESTION_BANK_SLOTS).filter(type => results[type] && results[type].length);
+    return createExtractedDataFromResults(results, typeOrder, typed.title);
+  }
+
+  function updateExportSelectionSummary() {
+    const summary = document.getElementById('xxt-selection-summary');
+    if (!summary || !extractedData) return;
+    const selected = getSelectedQuestionCount(extractedData);
+    const total = extractedData.total || 0;
+    // 题型筛选生效时，明确告诉用户「当前只导出某一题型」，
+    // 否则「已选 25 / 500 题」会让人以为漏选了 475 道。
+    const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
+    if (activeTypeFilter) {
+      const label = typeLabels[activeTypeFilter] || activeTypeFilter;
+      summary.textContent = `导出范围：仅${label} ${selected} 题（共 ${total} 题）`;
+      summary.classList.add('xxt-selection-limited');
+      return;
+    }
+    summary.textContent = selected === total ? `导出范围：全部 ${total} 题` : `导出范围：已选 ${selected} / ${total} 题`;
+    summary.classList.toggle('xxt-selection-limited', selected !== total);
+  }
+  // createPanel 会被 MutationObserver 重复调用；共享控制器管理只注册一次的全局 UI 事件
+  const uiEventController = new AbortController();
+
+  let _creatingPanel = false;
+  // 顶层的任务切换监听器也需要知道批量流程是否正在运行。不能把状态只
+  // 声明在 createPanel 内，否则外层监听器会在页面切换时抛 ReferenceError。
+  let batchExtractionRun = null;
+
+  // createPanel 会在第一行访问 observer，必须在使用前声明。
+  // 之前把它放在文件末尾，导致 createPanel() 一进来就抛
+  // ReferenceError: Cannot access 'observer' before initialization，
+  // 面板能渲染但事件绑定全部中断 —— 所有按钮点不动就是这么来的。
+  let observer = null;
+  let initTimer = null;
+
+  function createPanel() {
+    if (_creatingPanel) return;
+    if (document.getElementById('xxt-panel')) return;
+
+    _creatingPanel = true;
+    // 不断开 observer：面板被页面脚本删掉后，observer 仍然存活才能重建。
+    // 旧实现在这里 disconnect() 并置 null，而末尾挂载处又写 `if (observer) return;`，
+    // 两者叠加导致面板一旦被删就永久消失。
+    // 只把待执行的重建定时器清掉，避免自己触发的变更又排队一次。
+    if (initTimer) { clearTimeout(initTimer); initTimer = null; }
+
+    const panel = document.createElement('div');
+    panel.id = 'xxt-panel';
+    panel.classList.add('xxt-own-ui');
+    panel.innerHTML = XXT_PANEL_HTML;
     document.body.appendChild(panel);
 
     const $ = (id) => document.getElementById(id);
@@ -11594,70 +11950,7 @@ Typr["U"] = {
     const modal = document.createElement('div');
     modal.id = 'xxt-settings-modal';
     modal.classList.add('xxt-own-ui');
-    modal.innerHTML = `
-      <div class="xxt-modal-box">
-        <div class="xxt-modal-header">
-          <h3>设置</h3>
-          <button class="xxt-modal-close" id="xxt-modal-close">&times;</button>
-        </div>
-        <div class="xxt-setting-row">
-          <span class="xxt-setting-label">主题</span>
-          <div class="xxt-theme-group" id="xxt-theme-group">
-            <button class="xxt-theme-btn" data-theme="auto">自动</button>
-            <button class="xxt-theme-btn" data-theme="light">浅色</button>
-            <button class="xxt-theme-btn" data-theme="dark">深色</button>
-          </div>
-        </div> 
-        <div class="xxt-setting-row">
-          <span class="xxt-setting-label">所有浮窗可拖拽</span>
-          <label class="xxt-toggle">
-            <input type="checkbox" id="xxt-chkDrag">
-            <div class="xxt-checkbox-wrap"></div>
-          </label>
-        </div>
-        <div class="xxt-setting-row">
-          <span class="xxt-setting-label">识别到题目自动提取</span>
-          <label class="xxt-toggle">
-            <input type="checkbox" id="xxt-chkAutoExtract">
-            <div class="xxt-checkbox-wrap"></div>
-          </label>
-        </div>
-        <div class="xxt-setting-row">
-          <span class="xxt-setting-label">记住面板位置</span>
-          <label class="xxt-toggle">
-            <input type="checkbox" id="xxt-chkRememberPos">
-            <div class="xxt-checkbox-wrap"></div>
-          </label>
-        </div>
-        <div class="xxt-setting-row">
-          <span class="xxt-setting-label">提取快捷键</span>
-          <div class="xxt-shortcut-display" id="xxt-shortcut-display">
-            <span class="xxt-shortcut-keys" id="xxt-shortcut-keys"></span>
-            <span class="xxt-shortcut-hint" id="xxt-shortcut-hint">点击修改</span>
-          </div>
-        </div>
-        <div class="xxt-setting-row">
-          <span class="xxt-setting-label">批量提取节奏</span>
-          <div class="xxt-theme-group" id="xxt-pacing-group">
-            <button class="xxt-theme-btn" data-pacing="safe">保守</button>
-            <button class="xxt-theme-btn" data-pacing="normal">标准</button>
-            <button class="xxt-theme-btn" data-pacing="fast">快速</button>
-          </div>
-        </div>
-        <div class="xxt-setting-row xxt-setting-storage">
-          <span class="xxt-setting-label">档位说明</span>
-          <span class="xxt-setting-value" id="xxt-pacing-info">—</span>
-        </div>
-        <div class="xxt-setting-row">
-          <span class="xxt-setting-label">AI 提供商</span>
-          <button type="button" id="xxt-ai-settings-btn" class="xxt-ai-open-btn">配置 OpenAI 兼容接口</button>
-        </div>
-        <div class="xxt-setting-row xxt-setting-storage">
-          <span class="xxt-setting-label">本地存储占用</span>
-          <span class="xxt-setting-value" id="xxt-storage-info">—</span>
-        </div>
-      </div>
-    `;
+    modal.innerHTML = XXT_SETTINGS_MODAL_HTML;
     document.body.appendChild(modal);
     enableXxtDragging(modal.querySelector('.xxt-modal-box'), modal.querySelector('.xxt-modal-header'), 'settings');
 
@@ -11824,17 +12117,7 @@ Typr["U"] = {
     const historyModal = document.createElement('div');
     historyModal.id = 'xxt-history-modal';
     historyModal.classList.add('xxt-own-ui');
-    historyModal.innerHTML = `
-      <div class="xxt-modal-box">
-        <div class="xxt-modal-header">
-          <h3>历史记录</h3>
-          <button class="xxt-modal-close" id="xxt-history-close">&times;</button>
-        </div>
-        <div class="xxt-history-list" id="xxt-history-list">
-          <div class="xxt-history-empty">暂无历史记录</div>
-        </div>
-      </div>
-    `;
+    historyModal.innerHTML = XXT_HISTORY_MODAL_HTML;
     document.body.appendChild(historyModal);
     enableXxtDragging(historyModal.querySelector('.xxt-modal-box'), historyModal.querySelector('.xxt-modal-header'), 'history');
 
@@ -12009,11 +12292,6 @@ Typr["U"] = {
       });
     }
 
-    function escapeHtml(str) {
-      const div = document.createElement('div');
-      div.textContent = str;
-      return div.innerHTML;
-    }
 
     // 历史记录按钮 → 打开弹窗
     const historyBtn = document.getElementById('xxt-historyBtn');
@@ -12070,26 +12348,7 @@ Typr["U"] = {
     const batchModal = document.createElement('div');
     batchModal.id = 'xxt-batch-modal';
     batchModal.classList.add('xxt-own-ui');
-    batchModal.innerHTML = `
-      <div class="xxt-batch-box" role="dialog" aria-modal="true" aria-labelledby="xxt-batch-title">
-        <div class="xxt-modal-header">
-          <h3 id="xxt-batch-title">📚 按课程任务点提取章节测验</h3>
-          <button class="xxt-modal-close" id="xxt-batch-close" type="button" aria-label="关闭">&times;</button>
-        </div>
-        <div class="xxt-batch-note" id="xxt-batch-note">正在从当前课程目录识别任务点。勾选后会读取每个任务点中的真实章节测验任务，再按任务逐个打开和累加提取。</div>
-        <div class="xxt-batch-toolbar">
-          <button type="button" id="xxt-batch-rescan">重新扫描目录</button>
-          <button type="button" id="xxt-batch-select-all">全选</button>
-          <button type="button" id="xxt-batch-select-none">取消全选</button>
-        </div>
-        <div class="xxt-batch-list" id="xxt-batch-list"></div>
-        <div class="xxt-batch-actions">
-          <div class="xxt-batch-progress" id="xxt-batch-progress"></div>
-          <button type="button" id="xxt-batch-stop" class="xxt-batch-stop xxt-hidden">停止</button>
-          <button type="button" id="xxt-batch-start">开始提取</button>
-        </div>
-      </div>
-    `;
+    batchModal.innerHTML = XXT_BATCH_MODAL_HTML;
     document.body.appendChild(batchModal);
     const batchProgressCard = document.createElement('aside');
     batchProgressCard.id = 'xxt-batch-progress-card';
@@ -12122,15 +12381,7 @@ Typr["U"] = {
     // 的章节测验，也不会丢掉已经合并到结果面板里的题目。
     let batchPausedRun = null;
 
-    function batchQuestionCount(run) {
-      return Number(run && run.added || 0);
-    }
 
-    function formatBatchLogTime(timestamp = Date.now()) {
-      const date = new Date(timestamp);
-      return [date.getHours(), date.getMinutes(), date.getSeconds()]
-        .map(value => String(value).padStart(2, '0')).join(':');
-    }
 
     function renderBatchLiveLog(run = batchExtractionRun || batchPausedRun) {
       const live = els.batchLive;
@@ -12204,31 +12455,8 @@ Typr["U"] = {
     const BATCH_TASKPOINT_SELECTOR = '[onclick^="getTeacherAjax"], [onclick*="getTeacherAjax("]';
     const BATCH_TASKPOINT_ATTRIBUTES = ['data-knowledgeid', 'data-knowledge-id', 'data-chapterid', 'data-chapter-id', 'data-id'];
 
-    function normalizeBatchText(value) {
-      return String(value || '').replace(/\s+/g, ' ').trim();
-    }
 
-    function collectBatchCatalogDocuments() {
-      const docs = [];
-      const seen = new Set();
-      const visit = doc => {
-        if (!doc || seen.has(doc)) return;
-        seen.add(doc); docs.push(doc);
-        let frames = [];
-        try { frames = Array.from(doc.querySelectorAll('iframe')); } catch (e) { return; }
-        frames.forEach(frame => {
-          try { visit(frame.contentDocument || (frame.contentWindow && frame.contentWindow.document)); } catch (e) {}
-        });
-      };
-      visit(document);
-      return docs;
-    }
 
-    function findBatchClickTarget(node) {
-      if (!node || !node.closest) return node;
-      if (node.matches && node.matches('[onclick*="getTeacherAjax"]')) return node;
-      return node.closest('[onclick*="getTeacherAjax"]') || node;
-    }
 
     function extractBatchTaskPointId(node) {
       for (let current = node, depth = 0; current && depth < 6; current = current.parentElement, depth++) {
@@ -12260,10 +12488,6 @@ Typr["U"] = {
       return '';
     }
 
-    function getBatchEntryLabel(node) {
-      const text = normalizeBatchText(node && node.textContent);
-      return text && text.length <= 180 ? text : '未命名任务点';
-    }
 
     function scanChapterTestEntries() {
       const entries = [];
@@ -12322,56 +12546,6 @@ Typr["U"] = {
       return { courseId: value('courseId', 'courseid') || '', clazzId: value('clazzid', 'classId', 'classid') || '', cpi: value('cpi') || '' };
     }
 
-    function extractBalancedObject(source, startAt) {
-      const start = source.indexOf('{', startAt);
-      if (start < 0) return '';
-      let depth = 0; let quote = ''; let escaped = false;
-      for (let i = start; i < source.length; i++) {
-        const ch = source[i];
-        if (quote) {
-          if (escaped) escaped = false;
-          else if (ch === '\\') escaped = true;
-          else if (ch === quote) quote = '';
-          continue;
-        }
-        if (ch === '"' || ch === "'") { quote = ch; continue; }
-        if (ch === '{') depth++;
-        else if (ch === '}' && --depth === 0) return source.slice(start, i + 1);
-      }
-      return '';
-    }
-
-    function parseBatchCardsResponse(html) {
-      const source = String(html || '')
-        .replace(/&quot;/gi, '"')
-        .replace(/&#39;|&apos;/gi, "'");
-      // 学习通当前 cards 页面常为：try { mArg = {...}; }，因此第一个花括号
-      // 属于 try 块而不是 JSON。必须从 mArg 等号后的花括号开始读取。
-      // 有些旧版本会先赋给 $mArg / mArgJson，也一并兼容。
-      const assignment = /\b(?:\$?mArg(?:Json)?)\s*=\s*/ig;
-      const attachmentAt = source.indexOf('"attachments"');
-      const starts = [];
-      let match;
-      while ((match = assignment.exec(source))) {
-        starts.push(source.indexOf('{', match.index + match[0].length));
-      }
-      if (attachmentAt >= 0) {
-        let start = source.lastIndexOf('{', attachmentAt);
-        while (start >= 0 && starts.length < 80) {
-          starts.push(start);
-          start = source.lastIndexOf('{', start - 1);
-        }
-      }
-      for (const start of [...new Set(starts)].filter(index => index >= 0)) {
-        const jsonText = extractBalancedObject(source, start);
-        if (!jsonText) continue;
-        try {
-          const payload = JSON.parse(jsonText);
-          if (payload && Array.isArray(payload.attachments)) return payload;
-        } catch (e) {}
-      }
-      return null;
-    }
 
     function getBatchHostWindows() {
       const windows = [];
@@ -12387,12 +12561,6 @@ Typr["U"] = {
       return windows;
     }
 
-    function findBatchActiveCatalog(entry) {
-      const id = `cur${entry.knowledgeId}`;
-      return collectBatchCatalogDocuments().some(doc => {
-        try { return !!doc.getElementById(id) || !!doc.querySelector(`.posCatalog_active[id="${id}"]`); } catch (e) { return false; }
-      });
-    }
 
     // OCS 的第三个参数才是具体任务点 ID。优先调用课程页自己的导航函数，
     // 让学习通按原生逻辑切换可见内容，不再创建隐藏 iframe。
@@ -12480,46 +12648,8 @@ Typr["U"] = {
       }
     }
 
-    function isBatchNodeVisible(node) {
-      try {
-        if (!node || !node.getBoundingClientRect) return false;
-        const rect = node.getBoundingClientRect();
-        if (rect.width < 4 || rect.height < 4) return false;
-        const view = node.ownerDocument && node.ownerDocument.defaultView;
-        const style = view && view.getComputedStyle ? view.getComputedStyle(node) : null;
-        if (!style) return true;
-        if (style.display === 'none' || style.visibility === 'hidden') return false;
-        if (Number(style.opacity) === 0) return false;
-        return true;
-      } catch (e) {
-        return false;
-      }
-    }
 
     // 在弹窗内找「下一节」按钮。必须排除“去学习”，否则会跳去学视频。
-    function findBatchDialogNextButton(container) {
-      if (!container) return null;
-      let nodes = [];
-      try {
-        nodes = Array.from(container.querySelectorAll('button, a, input[type="button"], input[type="submit"], [role="button"], span, div, label'));
-      } catch (e) { return null; }
-      const matches = nodes.filter(node => {
-        const text = normalizeBatchText(node.textContent || node.value || '');
-        if (!/^下一节$/.test(text)) return false;
-        if (node.children && node.children.length > 0) {
-          // 允许 `<button><span>下一节</span></button>`，但不要选到外层容器。
-          const innerMatch = Array.from(node.children).some(child => /^下一节$/.test(normalizeBatchText(child.textContent || '')));
-          if (!innerMatch) return false;
-        }
-        return isBatchNodeVisible(node);
-      });
-      if (!matches.length) return null;
-      // 取层级最深（最贴近按钮本体）的那个，避免点到包裹层。
-      return matches.sort((a, b) => {
-        const depthOf = node => { let depth = 0, cur = node; while (cur && cur !== container) { depth++; cur = cur.parentElement; } return depth; };
-        return depthOf(b) - depthOf(a);
-      })[0];
-    }
 
     function clickBatchBlockingDialogNext(host) {
       const doc = host && host.document;
@@ -12596,31 +12726,9 @@ Typr["U"] = {
       if (batchDialogGuardTimer) { clearInterval(batchDialogGuardTimer); batchDialogGuardTimer = null; }
     }
 
-    function getBatchCurrentChapterId(host) {
-      try {
-        const input = host && host.document && host.document.querySelector('#curChapterId');
-        return String(input && input.value || '');
-      } catch (e) {
-        return '';
-      }
-    }
 
     // 优先点学习通页面真正展示的“下一节”按钮。它本身会调用课程的 PCount
     // 逻辑，能与人工点击保持完全一致；PCount.next 只作为旧页面的兼容回退。
-    function findBatchNativeNextButton(host) {
-      try {
-        const doc = host && host.document;
-        if (!doc) return null;
-        const direct = doc.querySelector('#prevNextFocusNext, [id*="prevNextFocusNext"]');
-        if (direct && !direct.disabled && direct.getAttribute('aria-disabled') !== 'true') return direct;
-        return Array.from(doc.querySelectorAll('button, a, input[type="button"], [role="button"]')).find(node => {
-          const text = normalizeBatchText(`${node.getAttribute('title') || ''} ${node.getAttribute('aria-label') || ''} ${node.value || ''} ${node.textContent || ''}`);
-          return /下一节/.test(text) && !node.disabled && node.getAttribute('aria-disabled') !== 'true';
-        }) || null;
-      } catch (e) {
-        return null;
-      }
-    }
 
     // 与 OCS 的“下一节”模式一致：由课程页的原生下一节控件推进，不改写 URL。
     async function activateBatchNextTaskPoint(currentEntry, expectedEntry, context) {
@@ -12683,198 +12791,15 @@ Typr["U"] = {
       return false;
     }
 
-    async function waitForBatchTaskPointActive(entry, timeout = 3500) {
-      const startedAt = Date.now();
-      while (Date.now() - startedAt < timeout) {
-        if (findBatchActiveCatalog(entry)) return true;
-        await batchSleep(180);
-      }
-      return false;
-    }
-
-    function getBatchGlobalAttachments() {
-      const candidates = [];
-      for (const host of getBatchHostWindows()) {
-        try { if (Array.isArray(host.attachments)) candidates.push(host.attachments); } catch (e) {}
-      }
-      return candidates.sort((a, b) => b.length - a.length)[0] || [];
-    }
-
-    function batchAttachmentSignature(attachments) {
-      return (attachments || []).map(attachment => String(
-        attachment && (attachment.jobid || attachment.property && attachment.property._jobid || attachment.property && attachment.property.mid || '')
-      )).filter(Boolean).join('|');
-    }
 
       // cards 接口的 num 是“该章节中的第几张任务卡”，不是附件分页号。
       // 用卡片内容做签名，服务端重复返回同一张卡时停止；不能按单张卡的
       // 附件数量提前停止。
-    function batchCardSignature(attachments) {
-      return (attachments || []).map((attachment, index) => {
-        const property = attachment && attachment.property || {};
-        return [
-          attachment && attachment.type || '',
-          attachment && attachment.jobid || property._jobid || '',
-          property.workid || '',
-          property.objectid || property.mid || property.name || attachment && attachment.title || index,
-          attachment && attachment.enc || ''
-        ].map(value => String(value)).join('\u001f');
-      }).join('\u001e');
-    }
-
-    async function waitForBatchGlobalAttachments(previousSignature, previousObject, timeout = 12000) {
-      const startedAt = Date.now();
-      while (Date.now() - startedAt < timeout) {
-        const attachments = getBatchGlobalAttachments();
-        const signature = batchAttachmentSignature(attachments);
-        if (attachments.length && (!previousSignature || signature !== previousSignature || attachments !== previousObject)) return attachments;
-        await batchSleep(250);
-      }
-      return getBatchGlobalAttachments();
-    }
-
-    async function requestBatchTaskPointCards(entry, context) {
-      const attachments = [];
-      const maxCards = 80;
-      const seenSignatures = new Set();
-      let scannedCards = 0;
-      let sawValidCard = false;
-      let stopReason = 'limit';
-      entry.cardScan = null;
-
-      const parseResponse = html => {
-        const source = String(html || '').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
-        const assignment = /\b(?:\$?mArg(?:Json)?)\s*=\s*/ig;
-        let match;
-        while ((match = assignment.exec(source))) {
-          const jsonText = extractBalancedObject(source, source.indexOf('{', match.index + match[0].length));
-          if (!jsonText) continue;
-          try {
-            const payload = JSON.parse(jsonText);
-            if (payload && Array.isArray(payload.attachments)) return payload;
-          } catch (e) {}
-        }
-        return parseBatchCardsResponse(source);
-      };
-
-      // 与九九助手一致：从 num=0 起逐张读取章节内任务卡。普通视频、
-      // 文档、学习目标等也会被读到，但只会在后续转换阶段保留 workid。
-      for (let cardIndex = 0; cardIndex < maxCards; cardIndex++) {
-        const params = new URLSearchParams({
-          clazzid: String(context.clazzId),
-          courseid: String(context.courseId),
-          knowledgeid: String(entry.knowledgeId),
-          num: String(cardIndex),
-          ut: 's',
-          cpi: String(context.cpi || ''),
-          v: '20160407-1',
-          _t: String(Date.now())
-        });
-        const cardUrl = new URL('/mooc-ans/knowledge/cards', location.origin);
-        cardUrl.search = params.toString();
-        let payload = null;
-        let responseText = '';
-        let lastError = null;
-        for (let attempt = 0; attempt < 2 && !payload; attempt++) {
-          try {
-            const url = new URL(cardUrl);
-            url.searchParams.set('retry', String(attempt));
-            const response = await fetch(url.toString(), { credentials: 'include', cache: 'no-store' });
-            if (!response.ok) throw new Error(`任务点卡片请求失败（${response.status}）`);
-            responseText = await response.text();
-            payload = parseResponse(responseText);
-          } catch (error) {
-            lastError = error;
-          }
-          if (!payload && attempt === 0) await batchSleep(250);
-        }
-
-        if (!payload || !Array.isArray(payload.attachments) || !payload.attachments.length) {
-          entry.cardResponseDebug = {
-            hasMArg: /\bmArg(?:Json)?\s*=/i.test(responseText),
-            hasAttachments: /["']attachments["']\s*:/.test(responseText),
-            sample: responseText.slice(0, 220),
-            error: lastError ? String(lastError.message || lastError) : ''
-          };
-          if (lastError) throw lastError;
-          stopReason = payload ? 'empty' : 'no-next-card';
-          break;
-        }
-
-        // 同一个任务卡可能因网络重试/课程端回退而再次返回。连续或隔页重复
-        // 都说明不能再通过 cards 找到新的原生任务卡，停止即可。
-        const signature = batchCardSignature(payload.attachments);
-        if (signature && seenSignatures.has(signature)) {
-          stopReason = 'repeated-card';
-          break;
-        }
-        if (signature) seenSignatures.add(signature);
-        sawValidCard = true;
-        scannedCards++;
-        attachments.push(...payload.attachments);
-      }
-
-      entry.cardScan = {
-        scanned: sawValidCard,
-        cards: scannedCards,
-        attachments: attachments.length,
-        stopReason
-      };
-      window.__xxt_batch_debug = { entry: entry.knowledgeId, ...entry.cardScan, cardResponse: entry.cardResponseDebug || null };
-      return attachments;
-    }
-
     // 当前章节加载完成后，课程页会把所有任务点渲染为 .prev_ul li。这里直接
     // 读取这些原生任务卡，而不是通过 cards 接口猜测 workId：一张视频卡不会
     // 再导致同章后面的“章节测验”被漏掉。
-    function getBatchNativeTaskTabs(entry) {
-      const expectedChapterId = String(entry && entry.knowledgeId || '');
-      const tabs = [];
-      const seen = new Set();
-      for (const doc of collectBatchCatalogDocuments()) {
-        try {
-          const currentChapterId = String(doc.querySelector('#curChapterId') && doc.querySelector('#curChapterId').value || '');
-          const nodes = Array.from(doc.querySelectorAll('#prev_tab .prev_ul li, .prev_ul li'));
-          if (!nodes.length) continue;
-          const belongsToChapter = !expectedChapterId || currentChapterId === expectedChapterId || nodes.some(node => (node.getAttribute('onclick') || '').includes(expectedChapterId));
-          if (!belongsToChapter) continue;
-          nodes.forEach((tab, tabIndex) => {
-            if (seen.has(tab)) return;
-            seen.add(tab);
-            const onclick = tab.getAttribute('onclick') || '';
-            const text = normalizeBatchText([
-              tab.getAttribute('title') || '',
-              tab.getAttribute('aria-label') || '',
-              tab.getAttribute('data-title') || '',
-              tab.getAttribute('data-name') || '',
-              tab.textContent || ''
-            ].join(' '));
-            tabs.push({
-              tab, tabIndex, onclick, text,
-              signature: `${tab.id || ''}\u001f${onclick}\u001f${text}`,
-              chapterId: currentChapterId || expectedChapterId
-            });
-          });
-        } catch (e) {}
-      }
-      return tabs;
-    }
 
-    function isBatchChapterTestTab(tabInfo) {
-      const source = normalizeBatchText(`${tabInfo && tabInfo.text || ''} ${tabInfo && tabInfo.onclick || ''}`);
-      return /章节\s*(?:测验|测试)/i.test(source);
-    }
 
-    function getBatchNativeTaskIds(tabInfo) {
-      const source = `${tabInfo && tabInfo.onclick || ''} ${tabInfo && tabInfo.tab && tabInfo.tab.outerHTML || ''}`;
-      const jobMatch = source.match(/(?:jobid|_jobid)\s*[=:]\s*['"]?([^,'"}\s]+)/i) || source.match(/\b(work-[a-z0-9-]{8,})\b/i);
-      const workMatch = source.match(/(?:workid|workId)\s*[=:]\s*['"]?(?:work-)?([^,'"}\s]+)/i);
-      const jobId = String(jobMatch && jobMatch[1] || '');
-      return {
-        jobId,
-        workId: String(workMatch && workMatch[1] || jobId).replace(/^work-/, '')
-      };
-    }
 
     async function resolveBatchNativeTaskPointTasks(entry, timeout = 12000) {
       const startedAt = Date.now();
@@ -12922,87 +12847,6 @@ Typr["U"] = {
       return tasks;
     }
 
-    async function resolveBatchTaskPointTasksFromCards(entry) {
-      if (entry.tasks) return entry.tasks;
-      const context = getBatchCourseContext();
-      if (!context.courseId || !context.clazzId || !entry.knowledgeId) return [];
-      await waitForBatchTaskPointActive(entry);
-      let attachments = [];
-      let cardScanError = null;
-      try {
-        // 不使用当前可见 iframe 的 attachments 作为优先结果：它通常只有本章
-        // 第一张卡（常为视频），会把后面的章节测验永久漏掉。
-        attachments = await requestBatchTaskPointCards(entry, context);
-      } catch (error) {
-        cardScanError = error;
-      }
-      if (!(entry.cardScan && entry.cardScan.scanned)) {
-        const visibleAttachments = await waitForBatchGlobalAttachments(entry.attachmentsBefore || '', entry.attachmentsBeforeObject, 2800);
-        if (visibleAttachments.length) attachments = visibleAttachments;
-      }
-      const tasks = [];
-      const seen = new Set();
-      attachments.forEach((attachment, index) => {
-        if (!attachment || attachment.type !== 'workid') return;
-        const property = attachment.property || {};
-        // 九九助手的字段约定：jobid 通常是 work-xxxx，property.workid 是
-        // 不带前缀的真实 workId；两者都存在时优先保留原始 jobid 作为 jobId。
-        const rawJobId = attachment.jobid || property._jobid || '';
-        const workId = String(property.workid || rawJobId || '').replace(/^work-/, '');
-        if (!workId) return;
-        const jobId = String(rawJobId || `work-${workId}`);
-        const taskKey = `${entry.knowledgeId}|${workId}|${jobId}`;
-        if (seen.has(taskKey)) return;
-        seen.add(taskKey);
-        const params = new URLSearchParams({
-          workId: workId, courseId: context.courseId, clazzId: context.clazzId,
-          knowledgeId: entry.knowledgeId, jobId, enc: String(attachment.enc || ''),
-          cpi: String(context.cpi || ''), ut: 's', mooc2: '1'
-        });
-        const title = normalizeBatchText(property.title || property.name || attachment.title || `章节测验任务 ${index + 1}`);
-        tasks.push({
-          ...entry, id: `${entry.id}-task-${index}`, label: `${entry.label} · ${title}`,
-          taskPointId: entry.knowledgeId, workId, jobId,
-          attachment,
-          targetUrl: `${location.origin}/mooc-ans/work/view?${params.toString()}`,
-          fallbackTargetUrl: `${location.origin}/mooc-ans/work/phone/work?${params.toString()}`,
-          // OCS 的任务发现依赖章节页实际渲染出的 iframe，而不是拼接 URL。
-          // 这里记录 jobId，用原生任务卡切换后按它确认目标 iframe。
-          kind: 'task', state: 'pending', detail: `任务点 ${entry.knowledgeId} · workId ${workId}`
-        });
-      });
-      // 部分学校不让 cards 接口返回附件，但页面切换后会直接渲染测验链接。
-      // 读取链接中的 knowledgeId/workId，仍以任务点为准，绝不以任务标题匹配。
-      if (!tasks.length) {
-        const links = [];
-        collectBatchCatalogDocuments().forEach(doc => {
-          try { doc.querySelectorAll('a[href*="/work/view"], a[href*="/work/phone/work"]').forEach(link => links.push(link)); } catch (e) {}
-        });
-        links.forEach((link, index) => {
-          let url;
-          try { url = new URL(link.href || link.getAttribute('href') || '', location.href); } catch (e) { return; }
-          const taskPointId = url.searchParams.get('knowledgeId') || url.searchParams.get('chapterId') || '';
-          if (taskPointId && String(taskPointId) !== String(entry.knowledgeId)) return;
-          const workId = String(url.searchParams.get('workId') || url.searchParams.get('workid') || '').replace(/^work-/, '');
-          if (!workId) return;
-          const jobId = url.searchParams.get('jobId') || url.searchParams.get('jobid') || `work-${workId}`;
-          const taskKey = `${entry.knowledgeId}|${workId}|${jobId}`;
-          if (seen.has(taskKey)) return;
-          seen.add(taskKey);
-          tasks.push({
-            ...entry, id: `${entry.id}-dom-task-${index}`,
-            label: `${entry.label} · ${normalizeBatchText(link.textContent) || `章节测验任务 ${index + 1}`}`,
-            taskPointId: entry.knowledgeId, workId, jobId,
-            targetUrl: url.href, fallbackTargetUrl: url.href,
-            kind: 'task', state: 'pending', detail: `任务点 ${entry.knowledgeId} · workId ${workId}`
-          });
-        });
-      }
-      if (!tasks.length && cardScanError) throw cardScanError;
-      entry.tasks = tasks;
-      return tasks;
-    }
-
     function renderBatchEntries() {
       const running = !!(batchExtractionRun && batchExtractionRun.running);
       if (!batchEntries.length) {
@@ -13027,34 +12871,6 @@ Typr["U"] = {
     }
 
     // 把存档里的题目恢复成一个可继续的运行上下文（不自动开始，等用户确认）。
-    function adoptSavedBatchProgress(saved) {
-      if (!saved) return null;
-      const selectedTaskPoints = Array.isArray(saved.taskPoints) ? saved.taskPoints : [];
-      const run = {
-        id: `batch-run-resume-${Date.now()}`,
-        running: false,
-        stopped: true,
-        title: saved.title || '',
-        results: {},
-        typeOrder: Array.isArray(saved.typeOrder) && saved.typeOrder.length
-          ? saved.typeOrder.filter(type => QUESTION_BANK_SLOTS.includes(type))
-          : QUESTION_BANK_SLOTS.filter(type => ((saved.results || {})[type] || []).length),
-        added: Number(saved.added) || 0,
-        skipped: Number(saved.skipped) || 0,
-        answersFilled: Number(saved.answersFilled) || 0,
-        completed: Number(saved.completed) || 0,
-        taskPointsCompleted: Number(saved.taskPointsCompleted) || 0,
-        failed: Number(saved.failed) || 0,
-        selectedTaskPoints,
-        nextIndex: Math.max(0, Number(saved.nextIndex) || 0),
-        logs: Array.isArray(saved.logs) ? saved.logs.slice() : [],
-        restoredAt: saved.savedAtText || ''
-      };
-      QUESTION_BANK_SLOTS.forEach(type => {
-        run.results[type] = ((saved.results || {})[type] || []).filter(Boolean);
-      });
-      return run;
-    }
 
     // 检查是否有上次未完成的存档，并给用户明确的恢复入口。
     function offerBatchProgressRecovery() {
@@ -13101,31 +12917,12 @@ Typr["U"] = {
     // 节奏档位常量已提前到文件前部定义（createPanel 里也要用到，
     // 放在这里会因为 TDZ 让面板初始化抛错，导致所有按钮点不动）。
 
-    function batchSleep(ms) {
-      return new Promise(resolve => setTimeout(resolve, ms));
-    }
 
     // 在 [min,max] 之间取随机值。固定值会被风控当成脚本，必须抖动。
-    function batchRandomBetween(range) {
-      const min = Math.max(0, Number(range && range[0]) || 0);
-      const max = Math.max(min, Number(range && range[1]) || min);
-      return Math.round(min + Math.random() * (max - min));
-    }
 
-    function currentBatchProfile() {
-      const key = (currentSettings.batchPacing && BATCH_PACING_PROFILES[currentSettings.batchPacing])
-        ? currentSettings.batchPacing : 'safe';
-      return { key, ...BATCH_PACING_PROFILES[key] };
-    }
 
     // 页面不可见时，把等待时长放大到 1.5~3 倍：切走标签页说明用户没在看，
     // 此时高频请求最容易触发风控。
-    function batchVisibilityMultiplier() {
-      try {
-        if (document.hidden) return 1.5 + Math.random() * 1.5;
-      } catch (e) {}
-      return 1;
-    }
 
     // 全局最小跳转间隔：无论档位怎么调、单次抽到多小的值，
     // 两次真实跳转之间都不会低于这个硬下限，避免误配置导致高频。
@@ -13203,126 +13000,14 @@ Typr["U"] = {
       return ok;
     }
 
-    function currentBatchQuestionSignature() {
-      const top = extractFromRoot(document);
-      if (hasQuestions(top)) return iframeDataSignature(top);
-      return iframeDataSignature(window.__xxt_iframe_data);
-    }
 
-    function clearBatchVisibleTask(run) {
-      if (run) run.activeFrame = null;
-    }
 
-    function collectBatchVisibleDocuments() {
-      const docs = [];
-      const seen = new Set();
-      const visit = doc => {
-        if (!doc || seen.has(doc)) return;
-        seen.add(doc); docs.push(doc);
-        try { Array.from(doc.querySelectorAll('iframe')).forEach(frame => visit(frame.contentDocument)); } catch (e) {}
-      };
-      visit(document);
-      return docs;
-    }
 
-    function findBatchVisibleContentFrame() {
-      const candidates = [];
-      const visit = doc => {
-        if (!doc) return;
-        try {
-          Array.from(doc.querySelectorAll('iframe:not([data-xxt-batch-frame])')).forEach(frame => {
-            let rect = { width: 0, height: 0 };
-            try { rect = frame.getBoundingClientRect(); } catch (e) {}
-            const hint = `${frame.id} ${frame.name} ${frame.getAttribute('src') || ''}`.toLowerCase();
-            const score = (rect.width > 180 && rect.height > 120 ? 10 : 0)
-              + (/studentstudy|frame_content|content|work|main/.test(hint) ? 5 : 0)
-              + (frame.offsetParent !== null ? 2 : 0);
-            candidates.push({ frame, score });
-            try { visit(frame.contentDocument); } catch (e) {}
-          });
-        } catch (e) {}
-      };
-      visit(document);
-      candidates.sort((a, b) => b.score - a.score);
-      return candidates[0] && candidates[0].frame;
-    }
 
-    function getBatchFrameJobId(frame) {
-      let current = frame;
-      for (let depth = 0; current && depth < 3; depth++, current = current.parentElement) {
-        const raw = current.getAttribute && current.getAttribute('data') || '';
-        try {
-          const payload = JSON.parse(raw);
-          const parsedJobId = payload && (payload.jobid || payload._jobid);
-          if (parsedJobId) return String(parsedJobId);
-        } catch (e) {}
-        const match = raw.match(/["']?(?:jobid|_jobid)["']?\s*[=:]\s*["']?([^,"'}\s]+)["']?/i);
-        if (match) return String(match[1]);
-        try {
-          const href = current.contentWindow && current.contentWindow.location.href || '';
-          const params = new URL(href, location.href).searchParams;
-          const jobId = params.get('jobId') || params.get('jobid');
-          if (jobId) return String(jobId);
-        } catch (e) {}
-      }
-      return '';
-    }
-
-    function findBatchTaskFrame(task) {
-      const targetJobId = String(task && (task.jobId || task.attachment && (task.attachment.jobid || task.attachment.property && task.attachment.property._jobid) || '') || '');
-      if (!targetJobId) return null;
-      const frames = [];
-      const visit = doc => {
-        if (!doc) return;
-        try {
-          Array.from(doc.querySelectorAll('iframe:not([data-xxt-batch-frame])')).forEach(frame => {
-            if (getBatchFrameJobId(frame) === targetJobId) frames.push(frame);
-            try { visit(frame.contentDocument); } catch (e) {}
-          });
-        } catch (e) {}
-      };
-      visit(document);
-      return frames[0] || null;
-    }
-
-    function findBatchTaskLink(task) {
-      const workId = String(task && task.workId || '');
-      const jobId = String(task && task.jobId || '');
-      for (const doc of collectBatchVisibleDocuments()) {
-        try {
-          const link = Array.from(doc.querySelectorAll('a[href]')).find(anchor => {
-            const href = anchor.getAttribute('href') || '';
-            return (jobId && href.includes(jobId)) || (workId && href.includes(workId));
-          });
-          if (link) return link;
-        } catch (e) {}
-      }
-      return null;
-    }
 
     // 按课程页原生任务卡切换。每个 task 都在进入章节后直接从 .prev_ul li
     // 创建，因此不会把上一章节或 cards 接口推断出的 workId 错配到当前页。
-    function findBatchNativeTaskTab(task) {
-      const expectedChapterId = String(task && (task.taskPointId || task.knowledgeId) || '');
-      const tabs = getBatchNativeTaskTabs({ knowledgeId: expectedChapterId });
-      const exact = tabs.find(tabInfo =>
-        (task && task.nativeTab && tabInfo.tab === task.nativeTab) ||
-        (task && task.nativeTabSignature && tabInfo.signature === task.nativeTabSignature) ||
-        (task && Number.isInteger(task.nativeTabIndex) && tabInfo.tabIndex === task.nativeTabIndex && isBatchChapterTestTab(tabInfo))
-      );
-      return exact || tabs.find(isBatchChapterTestTab) || null;
-    }
 
-    function isBatchNativeTaskActive(task) {
-      const nativeTab = findBatchNativeTaskTab(task);
-      const tab = nativeTab && nativeTab.tab;
-      if (!tab) return false;
-      try {
-        return !!(tab.classList && (tab.classList.contains('active') || tab.classList.contains('cur') || tab.classList.contains('current'))) || tab.getAttribute('aria-selected') === 'true';
-      } catch (e) {
-        return false;
-      }
-    }
 
     async function activateBatchNativeTask(task) {
       const nativeTab = findBatchNativeTaskTab(task);
@@ -13364,64 +13049,9 @@ Typr["U"] = {
       throw new Error('未在当前章节的原生任务卡中找到章节测验');
     }
 
-    function isBatchVisibleNavigationReady(run) {
-      if (!run) return false;
-      if (!run.expectedTargetUrl) return !!(run.activeTask && isBatchNativeTaskActive(run.activeTask));
-      let expected;
-      try { expected = new URL(run.expectedTargetUrl, location.href); } catch (e) { return false; }
-      const expectedWorkId = expected.searchParams.get('workId') || expected.searchParams.get('workid') || '';
-      const expectedPath = expected.pathname.replace(/\/$/, '');
-      if (run.activeFrame) {
-        try {
-          const href = run.activeFrame.contentWindow && run.activeFrame.contentWindow.location.href || '';
-          const ready = !run.activeFrame.contentDocument || run.activeFrame.contentDocument.readyState === 'complete';
-          if (ready && expectedWorkId && href.includes(expectedWorkId) && href.includes(expectedPath)) return true;
-        } catch (e) {}
-      }
-      return collectBatchVisibleDocuments().some(doc => {
-        try {
-          const href = doc.defaultView && doc.defaultView.location.href || '';
-          return href && href.includes(expectedPath) && (!expectedWorkId || href.includes(expectedWorkId));
-        } catch (e) { return false; }
-      });
-    }
 
-    function isBatchIframeMessageForRun(run) {
-      if (!run) return false;
-      if (!run.expectedTargetUrl) return !!(run.activeTask && isBatchNativeTaskActive(run.activeTask));
-      const href = window.__xxt_iframe_context && window.__xxt_iframe_context.href || '';
-      if (!href) return false;
-      try {
-        const expected = new URL(run.expectedTargetUrl, location.href);
-        const expectedWorkId = expected.searchParams.get('workId') || expected.searchParams.get('workid') || '';
-        const expectedPath = expected.pathname.replace(/\/$/, '');
-        return href.includes(expectedPath) && (!expectedWorkId || href.includes(expectedWorkId));
-      } catch (e) { return false; }
-    }
 
-    async function extractFromVisibleBatchPage() {
-      const docs = collectBatchVisibleDocuments();
-      // 内层题目页面优先，避免外层仍保留上一份题目的容器影响结果。
-      for (let index = docs.length - 1; index >= 0; index--) {
-        const doc = docs[index];
-        try {
-          await prepareFontCipherDecoder(doc);
-          const result = extractFromRoot(doc);
-          if (hasQuestions(result)) return result;
-        } catch (e) {}
-      }
-      return emptyExtractResult();
-    }
 
-    async function extractFromBatchTaskFrame(frame) {
-      if (!frame) return emptyExtractResult();
-      try {
-        const doc = frame.contentDocument;
-        if (!doc) return emptyExtractResult();
-        await prepareFontCipherDecoder(doc);
-        return extractFromRoot(doc);
-      } catch (e) { return emptyExtractResult(); }
-    }
 
     async function waitForBatchVisibleQuestions(run, previousSignature, previousMessageAt, timeout = 30000) {
       const startedAt = Date.now();
@@ -13455,20 +13085,6 @@ Typr["U"] = {
       return emptyExtractResult();
     }
 
-    function mergeBatchChapterResult(run, source, entry) {
-      const chapterData = createExtractedDataFromResults(source.results, source.typeOrder, entry.label);
-      const temporaryBank = {
-        id: 'batch-temporary', name: '批量章节测验', createdAt: '', updatedAt: '',
-        results: run.results, typeOrder: run.typeOrder
-      };
-      const merged = mergeExtractedDataIntoBank(temporaryBank, chapterData);
-      run.results = merged.bank.results;
-      run.typeOrder = merged.bank.typeOrder;
-      run.added += merged.added;
-      run.skipped += merged.skipped;
-      run.answersFilled += merged.answersFilled;
-      return chapterData.total;
-    }
 
     function stopBatchExtraction() {
       if (batchExtractionRun && batchExtractionRun.running) {
@@ -13929,36 +13545,7 @@ Typr["U"] = {
     const saveBankModal = document.createElement('div');
     saveBankModal.id = 'xxt-save-bank-modal';
     saveBankModal.classList.add('xxt-own-ui');
-    saveBankModal.innerHTML = `
-      <form class="xxt-save-bank-box" id="xxt-save-bank-form" role="dialog" aria-modal="true" aria-labelledby="xxt-save-bank-title">
-        <div class="xxt-modal-header">
-          <h3 id="xxt-save-bank-title">存入题库</h3>
-          <button type="button" class="xxt-modal-close" id="xxt-save-bank-close" aria-label="关闭">&times;</button>
-        </div>
-        <div class="xxt-save-bank-summary" id="xxt-save-bank-summary"></div>
-        <div class="xxt-save-bank-mode" role="group" aria-label="存入方式">
-          <button type="button" data-save-bank-mode="existing">存入已有题库</button>
-          <button type="button" data-save-bank-mode="new">新建题库</button>
-        </div>
-        <div id="xxt-save-bank-existing">
-          <div class="xxt-save-bank-field">
-            <label for="xxt-save-bank-select">选择目标题库</label>
-            <select id="xxt-save-bank-select" aria-label="目标题库"></select>
-          </div>
-        </div>
-        <div id="xxt-save-bank-new" class="xxt-hidden">
-          <div class="xxt-save-bank-field">
-            <label for="xxt-save-bank-name">新题库名称</label>
-            <input id="xxt-save-bank-name" type="text" maxlength="80" autocomplete="off" placeholder="例如：高等数学期末复习">
-          </div>
-        </div>
-        <div class="xxt-save-bank-hint" id="xxt-save-bank-hint"></div>
-        <div class="xxt-save-bank-actions">
-          <button type="button" class="xxt-save-bank-cancel" id="xxt-save-bank-cancel">取消</button>
-          <button type="submit" class="xxt-save-bank-confirm" id="xxt-save-bank-confirm">确认存入</button>
-        </div>
-      </form>
-    `;
+    saveBankModal.innerHTML = XXT_SAVE_BANK_MODAL_HTML;
     document.body.appendChild(saveBankModal);
     enableXxtDragging(saveBankModal.querySelector('.xxt-save-bank-box'), saveBankModal.querySelector('.xxt-modal-header'), 'saveBank');
     const saveBankForm = saveBankModal.querySelector('#xxt-save-bank-form');
@@ -13990,17 +13577,7 @@ Typr["U"] = {
     const bankSelectedKeys = new Set();
     const bankTypeLabels = QUESTION_BANK_TYPE_LABELS;
 
-    function bankQuestionKey(type, index) {
-      return `${type}\u0001${index}`;
-    }
 
-    function downloadQuestionBankFile(blob, filename) {
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url; anchor.download = String(filename || '学习通题库').replace(/[\\/:*?"<>|]/g, '_');
-      document.body.appendChild(anchor); anchor.click(); anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
 
     async function exportActiveQuestionBank(format, button, options = {}) {
       // 按钮可能因事件失效为 null，这里统一兜底，避免导出时抛错。
@@ -14097,83 +13674,11 @@ Typr["U"] = {
       }
     }
 
-    function isSupportedQuestionBankImport(raw) {
-      if (Array.isArray(raw)) return true;
-      if (!raw || typeof raw !== 'object') return false;
-      if (raw.bank || Array.isArray(raw.banks) || Array.isArray(raw.questions) || Array.isArray(raw.results) || Array.isArray(raw.items)) return true;
-      return Object.values(raw).some(value => Array.isArray(value));
-    }
 
-    function uniqueImportedBankName(state, requestedName) {
-      const base = String(requestedName || '导入题库').trim().substring(0, 80) || '导入题库';
-      if (!state.banks.some(bank => bank.name === base)) return base;
-      let suffix = 2;
-      while (suffix < 10000) {
-        const postfix = `（${suffix++}）`;
-        const candidate = `${base.substring(0, Math.max(1, 80 - postfix.length))}${postfix}`;
-        if (!state.banks.some(bank => bank.name === candidate)) return candidate;
-      }
-      return `导入题库-${Date.now()}`;
-    }
 
-    function normalizeBankComparableText(value) {
-      return String(value || '')
-        .replace(/^\s*\d+\s*[.、．]\s*/, '')
-        .replace(/[（(\[【]\s*(?:单选|多选|判断|填空|简答|名词解释|论述|计算|配伍|案例|问答)\s*题?\s*[）)\]】]\s*/gi, '')
-        .replace(/[\s\p{P}\p{S}]/gu, '')
-        .toLowerCase()
-        // 限制比较长度，避免“50 道页面题 × 数千道题库题”触发巨量矩阵计算。
-        .slice(0, 360);
-    }
 
-    function bankBigramSimilarity(left, right) {
-      const counts = new Map();
-      for (let i = 0; i < left.length - 1; i++) {
-        const gram = left.slice(i, i + 2); counts.set(gram, (counts.get(gram) || 0) + 1);
-      }
-      let intersection = 0;
-      for (let i = 0; i < right.length - 1; i++) {
-        const gram = right.slice(i, i + 2);
-        if (counts.get(gram)) { intersection++; counts.set(gram, counts.get(gram) - 1); }
-      }
-      const total = Math.max(1, left.length + right.length - 2 - intersection);
-      return intersection / total;
-    }
 
-    function bankSimilarityText(a, b) {
-      const left = normalizeBankComparableText(a);
-      const right = normalizeBankComparableText(b);
-      if (!left && !right) return 1;
-      if (!left || !right) return 0;
-      if (left === right) return 1;
-      const maxLength = Math.max(left.length, right.length);
-      const bigramScore = bankBigramSimilarity(left, right);
-      const containedScore = left.includes(right) || right.includes(left)
-        ? Math.min(left.length, right.length) / maxLength * .2 : 0;
-      // 低相似候选直接返回快速分数；大题库对比时绝大部分题目都会在这里结束。
-      if (bigramScore < .12 && !containedScore) return bigramScore * .55;
-      const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
-      const current = new Array(right.length + 1);
-      for (let i = 1; i <= left.length; i++) {
-        current[0] = i;
-        for (let j = 1; j <= right.length; j++) {
-          const cost = left[i - 1] === right[j - 1] ? 0 : 1;
-          current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
-        }
-        for (let j = 0; j <= right.length; j++) previous[j] = current[j];
-      }
-      const levenshteinScore = 1 - previous[right.length] / maxLength;
-      return Math.min(1, levenshteinScore * .72 + bigramScore * .28 + containedScore);
-    }
 
-    function questionSimilarity(type, pageQuestion, bankQuestion) {
-      const stemScore = bankSimilarityText(richTextOnly(questionContent(pageQuestion)), richTextOnly(questionContent(bankQuestion)));
-      if (stemScore < .6) return stemScore * .8;
-      const pageOptions = (pageQuestion.options || []).map(option => richTextOnly(optionContent(option))).join('|');
-      const bankOptions = (bankQuestion.options || []).map(option => richTextOnly(optionContent(option))).join('|');
-      const optionScore = pageOptions || bankOptions ? bankSimilarityText(pageOptions, bankOptions) : 1;
-      return stemScore * .8 + optionScore * .2;
-    }
 
     function renderBankSelector() {
       const state = loadQuestionBankState(true);
@@ -14183,21 +13688,7 @@ Typr["U"] = {
       bankInfo.textContent = active ? `当前题库：${active.name} · ${count} 道题 · ${state.banks.length} 个题库 · 更新时间 ${new Date(active.updatedAt).toLocaleString('zh-CN')}` : '暂无题库';
     }
 
-    function bankContentDisplayText(content, fallback = '') {
-      const source = hasRichContent(content) ? content : [];
-      const text = richContentToText(source, (url, part) => {
-        const alt = String((part && part.alt) || '').replace(/\s+/g, ' ').trim();
-        return '\n[图片' + (alt ? '：' + alt : '') + ']\n';
-      }).replace(/\n{3,}/g, '\n\n').trim();
-      return text || String(fallback || '').trim();
-    }
 
-    function bankTextToHtml(value, emptyText = '') {
-      const text = String(value || '').trim();
-      return text
-        ? escapeHtml(text).replace(/\r\n?|\n/g, '<br>')
-        : '<span class="xxt-bank-muted">' + escapeHtml(emptyText) + '</span>';
-    }
 
     function renderBankQuestionCard(type, question, index) {
       const options = Array.isArray(question.options) ? question.options : [];
@@ -14349,10 +13840,6 @@ Typr["U"] = {
       renderBankSelector(); renderBankList(); renderBankAiState();
     }
 
-    function getCurrentExtractedQuestionCount() {
-      return Object.values((extractedData && extractedData.results) || {}).reduce((sum, list) =>
-        sum + (Array.isArray(list) ? list.length : 0), 0);
-    }
 
     // ==================== 题库区：AI 批量处理 ====================
     // 状态机：一次只允许一个 AI 任务运行，可随时停止；每完成一题立即写盘，
@@ -14402,79 +13889,11 @@ Typr["U"] = {
     //   2) 稳定的题目身份（题干 + 选项哈希，同库内唯一）
     //   3) 原始下标（单题即时写入时有效）
     // 任一步都找不到就跳过，绝不退化成「按下标猜一道题」，否则答案会写到别的题目上。
-    function locateBankQuestionIndex(list, entry) {
-      if (!Array.isArray(list)) return -1;
-      if (entry && entry.question && typeof entry.question === 'object') {
-        const at = list.indexOf(entry.question);
-        if (at >= 0) return at;
-      }
-      if (entry && entry.identity) {
-        const at = list.findIndex(question => {
-          try { return bankQuestionIdentity(entry.type, question) === entry.identity; } catch (e) { return false; }
-        });
-        if (at >= 0) return at;
-        // 有身份但库里已经没有这道题（被删除/被去重），按已失效处理。
-        if (Number.isFinite(Number(entry.index))) return -1;
-      }
-      const index = Number(entry && entry.index);
-      return Number.isInteger(index) && index >= 0 && index < list.length ? index : -1;
-    }
 
     // 把 AI 结果写回题库中的同一道题（不重建题库，避免 id 变化后勾选错位）。
     // 把「待归类」的题目移动到 AI 判定的题型槽位，并写入答案。
     // 注意：批量过程中会连续移动，必须先按 index 降序处理，否则同一槽位
     // 里的下标会随着 splice 全部错位。
-    function applyAiReclassification(active, entries) {
-      const moves = entries.filter(e => e.reclassifyTo && e.reclassifyTo !== e.type);
-      if (!moves.length) return 0;
-
-      // 先取出题对象（连同原下标），避免移动过程中丢失引用。
-      const jobs = [];
-      moves.forEach(entry => {
-        const list = active.results[entry.type];
-        const at = locateBankQuestionIndex(list, entry);
-        if (at < 0) return;
-        jobs.push({ entry, question: list[at] });
-      });
-      if (!jobs.length) return 0;
-
-      // 按原槽位分组、index 降序删除
-      const byType = new Map();
-      jobs.forEach(job => {
-        if (!byType.has(job.entry.type)) byType.set(job.entry.type, []);
-        byType.get(job.entry.type).push(job);
-      });
-      byType.forEach((group, type) => {
-        const list = active.results[type];
-        group.sort((a, b) => list.indexOf(b.question) - list.indexOf(a.question));
-        group.forEach(job => {
-          const at = list.indexOf(job.question);
-          if (at >= 0) list.splice(at, 1);
-        });
-      });
-
-      // 再写入目标槽位
-      jobs.forEach(({ entry, question }) => {
-        const targetType = entry.reclassifyTo;
-        if (!Array.isArray(active.results[targetType])) active.results[targetType] = [];
-        question.typeConfidence = Number(entry.confidence) >= 0.6 ? 'high' : 'low';
-        question.typeReason = entry.reason || 'AI 归类';
-        question.typeSource = 'ai';
-        question.suggestedType = '';
-        if (entry.answer) {
-          question.correctAnswer = entry.answer;
-          question.correctAnswerContent = [{ type: 'text', text: entry.answer }];
-          question.answerSource = 'ai';
-          question.aiConfidence = entry.confidence;
-          question.aiUpdatedAt = new Date().toISOString();
-        }
-        active.results[targetType].push(question);
-      });
-
-      // 重建题型顺序
-      active.typeOrder = QUESTION_BANK_SLOTS.filter(type => (active.results[type] || []).length);
-      return jobs.length;
-    }
 
     function applyAiAnswerToBankQuestions(entries) {
       const state = loadQuestionBankState();
@@ -15183,33 +14602,7 @@ Typr["U"] = {
     const editorModal = document.createElement('div');
     editorModal.id = 'xxt-editor-modal';
     editorModal.classList.add('xxt-own-ui');
-    editorModal.innerHTML = `
-      <div class="xxt-editor-box">
-        <div class="xxt-modal-header">
-          <div class="xxt-editor-head">
-            <span class="xxt-editor-head-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/><path d="M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"/></svg>
-            </span>
-            <div class="xxt-editor-head-copy">
-              <h3>在线查看 / 编辑题目</h3>
-              <p class="xxt-editor-subtitle">可修改题干、选项和正确答案；勾选题目后，下载、复制和存入题库只使用所选题目。图片以〔图片1〕形式保留。</p>
-            </div>
-          </div>
-          <button class="xxt-modal-close" id="xxt-editor-close" type="button" aria-label="关闭窗口">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6l12 12"/></svg>
-          </button>
-        </div>
-        <div class="xxt-editor-scroll">
-          <div class="xxt-editor-list" id="xxt-editor-list"></div>
-        </div>
-        <div class="xxt-editor-actions">
-          <span class="xxt-editor-hint">AI 结果与手动修改需点「保存修改」才会生效</span>
-          <span class="xxt-editor-total" id="xxt-editor-total"></span>
-          <button class="xxt-editor-cancel" id="xxt-editor-cancel" type="button">取消</button>
-          <button class="xxt-editor-save" id="xxt-editor-save" type="button">保存修改</button>
-        </div>
-      </div>
-    `;
+    editorModal.innerHTML = XXT_EDITOR_MODAL_HTML;
     document.body.appendChild(editorModal);
     enableXxtDragging(editorModal.querySelector('.xxt-editor-box'), editorModal.querySelector('.xxt-modal-header'), 'editor');
     const editorList = editorModal.querySelector('#xxt-editor-list');
@@ -15225,64 +14618,11 @@ Typr["U"] = {
       if (event.target && event.target.classList.contains('xxt-editor-select')) updateEditorSelectionUI();
     });
 
-    function makeEditorField(labelText, tagName, className, value) {
-      const wrap = document.createElement('div');
-      const label = document.createElement('label');
-      label.className = 'xxt-editor-label';
-      label.textContent = labelText;
-      const field = document.createElement(tagName);
-      field.className = className;
-      field.value = value || '';
-      wrap.append(label, field);
-      return { wrap, field };
-    }
 
-    function appendEditorOption(container, letter, value, sourceIndex = -1) {
-      const row = document.createElement('div');
-      row.className = 'xxt-editor-option';
-      row.dataset.letter = letter;
-      row.dataset.sourceIndex = String(sourceIndex);
-      const letterEl = document.createElement('span');
-      letterEl.className = 'xxt-editor-letter';
-      letterEl.textContent = `${letter}.`;
-      const input = document.createElement('textarea');
-      input.className = 'xxt-editor-option-input';
-      input.value = value || '';
-      input.rows = 1;
-      const remove = document.createElement('button');
-      remove.className = 'xxt-editor-remove';
-      remove.type = 'button';
-      remove.title = '删除选项';
-      remove.textContent = '×';
-      remove.addEventListener('click', () => {
-        row.remove();
-        Array.from(container.querySelectorAll('.xxt-editor-option')).forEach((item, i) => {
-          const next = String.fromCharCode(65 + i);
-          item.dataset.letter = next;
-          item.querySelector('.xxt-editor-letter').textContent = `${next}.`;
-        });
-        // 选项重排后字母变了，正确答案的高亮要跟着重算。
-        const hostCard = container.closest('.xxt-editor-card');
-        if (hostCard) markAnswerOptions(hostCard, (hostCard.querySelector('.xxt-editor-answer') || {}).value || '');
-      });
-      row.append(letterEl, input, remove);
-      container.appendChild(row);
-    }
 
     // 正确答案里的字母对应的选项块高亮（题库区同款视觉），
     // 解析失败（如填空/简答的整段答案）时不动任何选项。
-    function markAnswerOptions(card, answerText) {
-      if (!card) return;
-      const letters = new Set(String(answerText || '').toUpperCase().match(/[A-H]/g) || []);
-      card.querySelectorAll('.xxt-editor-option').forEach(row => {
-        const letter = String(row.dataset.letter || '').toUpperCase();
-        row.classList.toggle('is-answer', letters.has(letter));
-      });
-    }
 
-    function isEditorQuestionSelected(type, question) {
-      return selectedExportQuestionKeys === null || selectedExportQuestionKeys.has(exportQuestionKey(type, question));
-    }
 
     function updateEditorSelectionUI() {
       const cards = editorList.querySelectorAll('.xxt-editor-card');
@@ -15511,14 +14851,6 @@ Typr["U"] = {
       });
     }
 
-    function setEditorAiTip(card, text, isWarn = false) {
-      const tip = card.querySelector('.xxt-editor-ai-tip');
-      if (!tip) return;
-      if (!text) { tip.hidden = true; tip.textContent = ''; return; }
-      tip.hidden = false;
-      tip.classList.toggle('is-warn', !!isWarn);
-      tip.textContent = text;
-    }
 
     // 从卡片当前的输入框内容重建一个题对象，让 AI 看到用户刚改过的题干与选项。
     function readEditorCardQuestion(card) {
@@ -15542,40 +14874,8 @@ Typr["U"] = {
     }
 
     // 把 AI 结果写入卡片的答案框（不自动保存，用户看到后自己点“保存修改”）。
-    function applyEditorAiAnswer(card, result) {
-      const answerInput = card.querySelector('.xxt-editor-answer');
-      if (!answerInput) return false;
-      answerInput.value = result.answer;
-      card.dataset.hasAnswer = 'true';
-      markAnswerOptions(card, result.answer);
-      if (result.explanation) {
-        card.dataset.aiExplanation = result.explanation;
-      }
-      if (Number.isFinite(Number(result.confidence))) {
-        card.dataset.aiConfidence = String(Number(result.confidence));
-      }
-      setEditorAiTip(card,
-        `AI 已填入：${result.answer}` +
-        (Number.isFinite(Number(result.confidence)) && Number(result.confidence) > 0 ? `（置信度 ${Math.round(Number(result.confidence) * 100)}%）` : '') +
-        (result.explanation ? `\n依据：${result.explanation}` : '') +
-        '\n请确认后点右下角“保存修改”才会生效。',
-        Number(result.confidence) > 0 && Number(result.confidence) < 0.6
-      );
-      return true;
-    }
 
     // 把 AI 解析写入卡片解析框（同样需要点“保存修改”才生效）。
-    function applyEditorAiExplanation(card, result) {
-      const input = card.querySelector('.xxt-editor-explanation');
-      if (!input) return false;
-      input.value = result.explanation;
-      card.dataset.hasExplanation = 'true';
-      if (Number.isFinite(Number(result.confidence))) {
-        card.dataset.aiExplanationConfidence = String(Number(result.confidence));
-      }
-      setEditorAiTip(card, 'AI 已填入解析，确认后点“保存修改”生效。', false);
-      return true;
-    }
 
     async function runEditorAiForCard(card) {
       if (editorAiRun.running) return;

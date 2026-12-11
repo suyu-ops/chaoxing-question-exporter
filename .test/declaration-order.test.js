@@ -166,7 +166,7 @@ const createPanelEnd = nextAfterCp ? nextAfterCp[1].line : lines.length;
 // ==================== 4. 关键依赖必须存在且可提升 ====================
 {
   const required = [
-    'xxtChooseExportOptions', 'xxtChooseExportFormat', 'openAiSettings',
+    'xxtChooseExportOptions', 'openAiSettings',
     'xxtAiConfigReady', 'xxtAiConfigHint', 'xxtAiListModels', 'xxtAiChat',
     'saveSettings', 'loadSettings', 'describeSettingsStorage',
     'xxtParseBankFile', 'xxtChooseExportOptions', 'showGlobalToast'

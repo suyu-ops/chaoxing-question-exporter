@@ -30,7 +30,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', '学习通题目导出.us
 // ============ 1. 源码静态断言 ============
 console.log('--- A：完整性校验 ---');
 check('新增 findIncompleteQuestions', /function findIncompleteQuestions\(result\) \{/.test(src), true);
-check('新增 isExtractionComplete', /function isExtractionComplete\(result\) \{/.test(src), true);
+check('findIncompleteQuestions 返回问题列表', /function findIncompleteQuestions\(result\) \{/.test(src), true);
 check('单选/多选至少 2 个选项',
   /if \(\(qtype === '单选' \|\| qtype === '多选'\) && optionCount < 2\) \{/.test(src), true);
 check('待归类选择题无选项也判不完整',

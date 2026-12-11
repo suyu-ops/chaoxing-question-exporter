@@ -9,8 +9,7 @@ const code = buildModule({
   xxtAiShortError: 'xxtAiShortError',
   xxtNormalizeAiBaseUrl: 'xxtNormalizeAiBaseUrl',
   xxtNormalizeType: 'xxtNormalizeType',
-  xxtJudgeAnswerFromLetter: 'xxtJudgeAnswerFromLetter',
-  xxtLooksLikeJudgeAnswer: 'xxtLooksLikeJudgeAnswer'
+  xxtJudgeAnswerFromLetter: 'xxtJudgeAnswerFromLetter'
 });
 const modulePath = path.join(__dirname, '.build-ai.js');
 fs.writeFileSync(modulePath, code);
