@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.9
+// @version      1.11.10
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -5122,6 +5122,9 @@ Typr["U"] = {
   // 统一的浮窗拖动器：主面板、右侧进度卡和所有弹窗共用，避免每个组件各写一套
   // 鼠标事件。拖到边缘时会保留至少一小段可见区域，位置按设置保存。
   const xxtDraggableNodes = new WeakSet();
+  // 登记所有被拖动过的浮窗（元素 → { key, width, height }）。
+  // 分辨率变化时靠它把跑到屏幕外的浮窗拉回来。
+  const xxtFloatingRegistry = new Map();
   function getXxtFloatingPosition(key) {
     const positions = currentSettings.floatingPositions || {};
     if (positions[key] && Number.isFinite(positions[key].left) && Number.isFinite(positions[key].top)) return positions[key];
@@ -5148,11 +5151,16 @@ Typr["U"] = {
     element.style.bottom = 'auto';
     // 弹窗原本通过 transform 做居中/入场动画；拖动后由 left/top 接管位置。
     element.style.transform = 'none';
+    // 标记一下：它现在是 left/top 定位了，窗口尺寸变化时需要重新钳位。
+    const info = xxtFloatingRegistry.get(element);
+    if (info) info.repositioned = true;
   }
 
   function enableXxtDragging(element, handle, key) {
     if (!element || !handle || xxtDraggableNodes.has(element)) return;
     xxtDraggableNodes.add(element);
+    // 登记到全局表：分辨率变化时用它把跑到屏幕外的浮窗拉回来。
+    xxtFloatingRegistry.set(element, { key });
     element.classList.add('xxt-draggable');
     const savedPosition = getXxtFloatingPosition(key);
     if (savedPosition) applyXxtFloatingPosition(element, savedPosition);
@@ -5196,6 +5204,10 @@ Typr["U"] = {
       if ((!currentSettings.enableDrag && key !== 'panel') || event.button !== 0 || isInteractive(event.target)) return;
       const rect = element.getBoundingClientRect();
       applyXxtFloatingPosition(element, { left: rect.left, top: rect.top });
+      // 一旦按下去就可能切成 left/top 定位（不再是 CSS 的 right 定位），
+      // 从此它就是需要被分辨率变化重新钳位的「已拖动」浮窗。
+      const info = xxtFloatingRegistry.get(element);
+      if (info) info.dragged = true;
       drag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height, moved: false };
       element.classList.add('xxt-dragging');
       element.style.transition = 'none';
@@ -5204,6 +5216,65 @@ Typr["U"] = {
       document.addEventListener('pointercancel', finish, true);
       event.preventDefault();
     });
+  }
+
+  // ==================== 分辨率 / 窗口尺寸变化 ====================
+  // 用户反馈：拖动过面板后，缩小浏览器窗口（或改显示器分辨率），
+  // 面板不会跟着移动，整个跑到屏幕外，用户再也拿不回来。
+  //
+  // 原因：面板默认用 CSS 的 right: 20px 定位，窗口变窄时 CSS 会自动跟着
+  // 右边缘走；但一旦用户拖过，就切成 left/top 像素定位（固定不动）。
+  // 旧实现只在“恢复保存位置”时跑一次钳制，之后不管。
+  //
+  // 现在监听 resize，把所有已拖动过（或已恢复过保存位置）的浮窗重新钳位。
+  // 用 rAF 合批：拖动窗口时 resize 会连续触发很多次，逐次读写样式会卡。
+  function clampFloatingWindowsToViewport() {
+    xxtFloatingRegistry.forEach((info, element) => {
+      if (!element || !element.isConnected) return;
+      // 只有切成 left/top 定位的才需要处理；仍是 right 定位的由 CSS 自动跟随。
+      if (element.style.right !== 'auto' && !info.dragged && !info.repositioned) return;
+      const rect = element.getBoundingClientRect();
+      if (!rect.width && !rect.height) return;
+      const left = parseFloat(element.style.left);
+      const top = parseFloat(element.style.top);
+      if (!Number.isFinite(left) || !Number.isFinite(top)) return;
+      const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+      const maxTop = Math.max(8, window.innerHeight - Math.min(rect.height, Math.max(96, window.innerHeight - 16)) - 8);
+      const nextLeft = Math.max(8, Math.min(maxLeft, left));
+      const nextTop = Math.max(8, Math.min(maxTop, top));
+      if (nextLeft !== left) element.style.left = `${nextLeft}px`;
+      if (nextTop !== top) element.style.top = `${nextTop}px`;
+    });
+  }
+
+  let xxtResizeRaf = 0;
+  function scheduleClampFloatingWindows() {
+    if (xxtResizeRaf) return;
+    // requestAnimationFrame 在部分环境（无头浏览器 / 旧内核）不可用，
+    // 退化成 setTimeout，保证钳位逻辑始终能跑。
+    if (typeof window.requestAnimationFrame === 'function') {
+      xxtResizeRaf = window.requestAnimationFrame(() => {
+        xxtResizeRaf = 0;
+        try { clampFloatingWindowsToViewport(); } catch (e) { /* ignore */ }
+      });
+      return;
+    }
+    xxtResizeRaf = window.setTimeout(() => {
+      xxtResizeRaf = 0;
+      try { clampFloatingWindowsToViewport(); } catch (e) { /* ignore */ }
+    }, 100);
+  }
+
+  window.addEventListener('resize', scheduleClampFloatingWindows, { passive: true });
+  // 某些浏览器/扩展在屏幕分辨率变化时不一定触发 window.resize，
+  // 但会触发 matchMedia 的尺寸变化监听，用它作补充。
+  if (window.matchMedia) {
+    try {
+      const mq = window.matchMedia('(resolution: 1dppx)');
+      if (mq && typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', scheduleClampFloatingWindows);
+      }
+    } catch (e) { /* ignore */ }
   }
 
   // ==================== 主题切换 ====================

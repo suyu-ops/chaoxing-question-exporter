@@ -10,9 +10,9 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.9-7c3aed.svg" alt="Version 1.11.9"></a>
-<img src="https://img.shields.io/badge/lines-16702-6366f1.svg" alt="16702 lines">
-<img src="https://img.shields.io/badge/assertions-869-059669.svg" alt="869 assertions">
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.10-7c3aed.svg" alt="Version 1.11.10"></a>
+<img src="https://img.shields.io/badge/lines-16773-6366f1.svg" alt="16773 lines">
+<img src="https://img.shields.io/badge/assertions-890-059669.svg" alt="890 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
 
 <br>
@@ -71,9 +71,9 @@
 
 | 指标 | 数值 | 说明 |
 | --- | ---: | --- |
-| 脚本行数 | **16,702** | 单文件，无构建步骤、无打包工具、无 `package.json` |
-| 文件体积 | **829 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
-| 回归断言 | **869** | 35 个测试文件，覆盖从解析到 UI 的全链路 |
+| 脚本行数 | **16,773** | 单文件，无构建步骤、无打包工具、无 `package.json` |
+| 文件体积 | **834 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
+| 回归断言 | **890** | 36 个测试文件，覆盖从解析到 UI 的全链路 |
 | 导出格式 | **5** | DOCX / PDF / Markdown / TXT / JSON 备份 |
 | 导入格式 | **5** | JSON / TXT / Markdown（`.md`、`.markdown`）/ DOCX / PDF |
 | 题型分区 | **6** | 单选 / 多选 / 填空 / 判断 / 简答 / 待归类 |
@@ -382,12 +382,13 @@
 
 ## 📝 更新日志
 
-版本号对应脚本头部的 `@version`。当前版本 **1.11.9**。
+版本号对应脚本头部的 `@version`。当前版本 **1.11.10**。
 
 ### 版本总览
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [1.11.10](#11110) | 修复 | 分辨率 / 窗口尺寸变化时，面板与浮窗自动回到可见范围（拖动后不再跑到屏幕外） |
 | [1.11.9](#1119) | 新增 · 修复 | 面板统计区按题型筛选（导出/复制/存题库只含该题型）；编辑器题号改用页面原始题号；面板可最小化；container query 自适应；空闲时不再反复全页扫描 |
 | [1.11.8](#1118) | 修复 · 新增 | 500 题作业页全归单选（单 .mark_item 含 6 个 type_tit）；typeOrder 缺项致题数只算 192；myAnswer 误填「正确」；correctAnswer 误填「答案」；explanation 全是「难易度」；新版章节测验题干/选项丢失；自动提取 |
 | [1.11.7](#1117) | 修复 | 作业预览页（work/preview）提取不到题目：题干写在 h3.mark_name 里、无 .qtContent，25 道题全部被丢弃；无题目 iframe 时不再白等 12 秒 |
@@ -408,6 +409,12 @@
 | [1.8.0](#180) | 新增 | 题库多格式导入导出；AI 补答案与纠错审核 |
 | [1.7.23](#1723) | 修复 | 增加 xuexitong.com 域名匹配 |
 | 1.7.x 及更早 | 基础 | 题目提取、题型分区、富文本、多格式导出、错题、独立题库、暗色模式等 |
+
+### 1.11.10
+
+| 类型 | 内容 |
+| --- | --- |
+| 修复 | **分辨率 / 窗口尺寸变化时，面板不再跑到屏幕外**：以前拖动过面板后，它会从 CSS 的 `right: 20px` 定位切成固定像素坐标，缩窄浏览器窗口或换显示器后整个飘到屏幕外，用户再也拿不回来。现在监听 `resize`（并用 `matchMedia` 的分辨率变化作补充），把所有切成固定坐标的浮窗（主面板、设置 / 历史 / 题库 / 编辑器 / 预览 / 批量进度等）重新钳回可见范围，保留至少 8px 边距。处理用 `requestAnimationFrame` 合批，拖动窗口时不会卡。 |
 
 ### 1.11.9
 
@@ -632,6 +639,17 @@ node .test/run-all.js
 - 批量限速档位、随机抖动、风控信号识别、进度存档与恢复
 - 声明时序静态扫描（TDZ）+ 整体冒烟（jsdom 真实执行脚本并点击全部按钮）
 
+### 后续待优化（已收集的反馈）
+
+以下问题已确认存在，但改造面较大（要动到富文本数据结构或题库 schema），先列入后续计划，暂不在小版本里冒险。
+
+| 问题 | 现状 | 后续方案 | 预估工作量 |
+| --- | --- | --- | --- |
+| 题目里的**超链接只导出文字**，URL 丢失 | `extractRichContent` 只采集文本 / 图片 / 换行三类节点，`<a>` 的 `href` 从未被读取。例：题干里的 `.mp4` 附件链接导出后只剩文件名 | 引入新的富文本节点类型（`link`），同步适配纯文本、Markdown、DOCX（含真超链接）、PDF、JSON schema、题目身份计算等约 40 处消费点 | 300~500 行 |
+| **附件题整题丢失** | 附件以 `<iframe class="attach-iframe" filename="…" filetype="docx">` 形式内嵌，`extractRichContent` 遇到 iframe 采集不到任何内容 → 题干为空 → 整道题被跳过（实测 500 题只导出 499 题，缺的那道就是附件题） | 让 `extractRichContent` 识别附件 iframe，输出 `[附件：文件名 (类型)]`；并放宽空题干判定，让「只有附件」的题也能入库。真正的下载能力随上一项一起做 | 60~100 行（降级版） |
+
+> 这两项都会在 v1.11.11 之后的某个版本处理。如果你急用，可以先用编辑器手动把链接粘回题干。
+
 ### 参与方式
 
 - 源码：<https://github.com/suyu-ops/chaoxing-question-exporter>
@@ -652,6 +670,8 @@ node .test/run-all.js
 | 点导出没反应 | 见 1.8.2（`event.currentTarget` 时序） |
 | 设置保存不生效 | 打开「设置 → 本地存储占用」排查配额 |
 | 题干是乱码方块 | 控制台执行 `__xxt_font_cipher_debug` |
+| 导出后少了几题（少的都是附件题） | 见「后续待优化」：附件题目前会被整题跳过，已列入计划 |
+| 题目里的链接导出后只剩文字 | 见「后续待优化」：超链接 URL 目前不采集，已列入计划 |
 
 ---
 
