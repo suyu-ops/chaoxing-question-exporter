@@ -10,9 +10,9 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.11-7c3aed.svg" alt="Version 1.11.11"></a>
-<img src="https://img.shields.io/badge/lines-16073-6366f1.svg" alt="16073 lines">
-<img src="https://img.shields.io/badge/assertions-890-059669.svg" alt="890 assertions">
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.12-7c3aed.svg" alt="Version 1.11.12"></a>
+<img src="https://img.shields.io/badge/lines-16156-6366f1.svg" alt="16156 lines">
+<img src="https://img.shields.io/badge/assertions-938-059669.svg" alt="938 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
 
 <br>
@@ -63,9 +63,9 @@
 
 | 指标 | 数值 | 说明 |
 | --- | ---: | --- |
-| 脚本行数 | **16,073** | 单文件，无构建步骤、无打包工具、无 `package.json` |
-| 文件体积 | **803 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
-| 回归断言 | **890** | 36 个测试文件，覆盖从解析到 UI 的全链路 |
+| 脚本行数 | **16,156** | 单文件，无构建步骤、无打包工具、无 `package.json` |
+| 文件体积 | **808 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
+| 回归断言 | **938** | 38 个测试文件，覆盖从解析到 UI 的全链路 |
 | 导出格式 | **5** | DOCX / PDF / Markdown / TXT / JSON 备份 |
 | 导入格式 | **5** | JSON / TXT / Markdown（`.md`、`.markdown`）/ DOCX / PDF |
 | 题型分区 | **6** | 单选 / 多选 / 填空 / 判断 / 简答 / 待归类 |
@@ -274,6 +274,7 @@
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [1.11.12](./CHANGELOG.md#11112) | 修复 | 课程页里设置弹窗的开关变成 0×0、导出弹窗的格式单选与选项复选框全部消失 |
 | [1.11.11](./CHANGELOG.md#11111) | 重构 | 拆分 `createPanel` 巨型函数：静态 HTML 抽成模板常量，34 个无状态工具函数提到顶层，删除 23 个死函数，源码减 700 行 |
 | [1.11.10](./CHANGELOG.md#11110) | 修复 | 分辨率 / 窗口尺寸变化时，面板与浮窗自动回到可见范围（拖动后不再跑到屏幕外） |
 | [1.11.9](./CHANGELOG.md#1119) | 新增 · 修复 | 面板统计区按题型筛选；编辑器题号改用页面原始题号；面板可最小化；container query 自适应 |
@@ -308,7 +309,7 @@ node .test/run-all.js
 
 > **jsdom 版本必须锁 30.x。** 24 会让 dialog/smoke 失败，26/27 在 SVG 与 border 简写上行为不一致，31 会把 `1.5px` 边框塌缩成 `1px` 导致复选框用例假失败。未安装 jsdom 时相关用例自动跳过，其余仍会全量执行。
 
-覆盖范围：解析与归一化 · 题库规范化与 AI 标记持久化 · 待归类元数据 · 批量 AI 归类不丢题 · 设置持久化与配额降级 · 导出内容与事件时序 · 编辑器 AI 选靶 · 复选框可见性 · 批量限速与风控信号 · 进度存档恢复 · 声明时序静态扫描（TDZ）· 整体冒烟（jsdom 真实执行脚本并点击全部按钮）。
+覆盖范围：解析与归一化 · 题库规范化与 AI 标记持久化 · 待归类元数据 · 批量 AI 归类不丢题 · 设置持久化与配额降级 · 导出内容与事件时序 · 编辑器 AI 选靶 · 复选框可见性（静态规则 + jsdom 行为） · 批量限速与风控信号 · 进度存档恢复 · 声明时序静态扫描（TDZ）· 整体冒烟（jsdom 真实执行脚本并点击全部按钮）。
 
 ### 后续待优化（已收集的反馈）
 

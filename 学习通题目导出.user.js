@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.11
+// @version      1.11.12
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -3445,9 +3445,9 @@ Typr["U"] = {
 }
 #xxt-panel .xxt-format-row label:hover { background: #f1f5f9; border-color: #cbd5e1; }
 #xxt-panel .xxt-format-row input[type="radio"] {
-  position: absolute; inset: 0; width: 100%; height: 100%;
+  position: absolute; inset: 0; width: 100% !important; height: 100% !important;
   margin: 0; opacity: 0; cursor: pointer; accent-color: transparent;
-  -webkit-appearance: none; appearance: none; pointer-events: none;
+  -webkit-appearance: none !important; appearance: none !important; pointer-events: none;
 }
 #xxt-panel .xxt-format-row label:has(input:checked) {
   color: #fff; border-color: transparent; background: var(--xxt-grad);
@@ -3497,7 +3497,92 @@ Typr["U"] = {
   box-shadow: 0 8px 18px -8px rgba(124,58,237,0.6); transform: translateY(-1px);
 }
 
+/* 通用弹窗（xxtOpenDialog）里的 radio / checkbox。
+   宿主页面（课程页、作业页）会注入
+     input[type=checkbox]{appearance:none;opacity:0;width:0}
+   原生控件直接变成「看不见也点不着」。题库区用的是自绘的 .xxt-bank-check
+   （带 !important），所以题库界面正常；导出弹窗用的是原生 input，
+   在课程里就消失了。这里统一自绘。
+   注意：input 是替换元素，::before/::after 不渲染，勾/圆点一律用 background-image。 */
+.xxt-dialog-radio,
+.xxt-dialog-checkbox {
+  -webkit-appearance: none !important; -moz-appearance: none !important; appearance: none !important;
+  box-sizing: border-box !important;
+  flex: 0 0 auto !important; margin: 0 !important; padding: 0 !important;
+  cursor: pointer !important; opacity: 1 !important; visibility: visible !important;
+  display: inline-block !important; position: relative !important;
+  transform: none !important; box-shadow: none !important; outline: none !important;
+  background-repeat: no-repeat !important; background-position: center !important;
+}
+.xxt-dialog-radio {
+  width: 15px !important; height: 15px !important;
+  min-width: 15px !important; max-width: 15px !important;
+  min-height: 15px !important; max-height: 15px !important;
+  border: 1.5px solid #cbd5e1 !important; border-radius: 50% !important;
+  background-color: #fff !important;
+}
+.xxt-dialog-radio:checked {
+  border-color: #7c5cf0 !important;
+  background-image: radial-gradient(circle at center, #7c5cf0 0 3.5px, transparent 3.6px) !important;
+}
+.xxt-dialog-checkbox {
+  width: 15px !important; height: 15px !important;
+  min-width: 15px !important; max-width: 15px !important;
+  min-height: 15px !important; max-height: 15px !important;
+  border: 1.5px solid #cbd5e1 !important; border-radius: 4px !important;
+  background-color: #fff !important; background-size: 11px 11px !important;
+}
+.xxt-dialog-checkbox:checked {
+  border-color: #7c5cf0 !important; background-color: #7c5cf0 !important;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' d='M3.2 8.6l3.1 3.1 6.5-6.5'/%3E%3C/svg%3E") !important;
+}
+.xxt-dialog-radio:hover,
+.xxt-dialog-checkbox:hover { border-color: #7c5cf0 !important; }
+[data-xxt-theme="dark"] .xxt-dialog-radio,
+[data-xxt-theme="dark"] .xxt-dialog-checkbox {
+  border-color: #585b70 !important; background-color: #11111b !important;
+}
+[data-xxt-theme="dark"] .xxt-dialog-radio:checked,
+[data-xxt-theme="dark"] .xxt-dialog-checkbox:checked {
+  border-color: #a78bfa !important; background-color: #a78bfa !important;
+}
+[data-xxt-theme="dark"] .xxt-dialog-radio:checked {
+  background-image: radial-gradient(circle at center, #11111b 0 3.5px, transparent 3.6px) !important;
+}
+
 /* ===== 开关选项（复选框） ===== */
+/* ---- 通用开关部件 ----
+ * .xxt-checkbox-wrap 的**尺寸规则必须脱离 #xxt-panel**。
+ * 以前这些规则全部挂在 #xxt-panel 下，而设置弹窗（#xxt-settings-modal）、
+ * 导出弹窗（xxtOpenDialog）里的开关根本匹配不到 → 方块没有任何 width/height，
+ * 在 flex 容器里被压成 0×0，用户看到「复选框全部消失」。
+ * 宿主页面还会注入 input[type=checkbox]{appearance:none;opacity:0;width:0}，
+ * 原生控件一律不可见，所以方块必须自己把尺寸钉死。
+ */
+.xxt-toggle input { display: none; }
+.xxt-checkbox-wrap {
+  flex: 0 0 17px; width: 17px; height: 17px; min-width: 17px; min-height: 17px;
+  margin-top: 0; padding: 0;
+  border: 1.5px solid #cbd5e1; border-radius: 5px;
+  display: flex; align-items: center; justify-content: center;
+  transition: all .18s cubic-bezier(.34,1.56,.64,1); background: #fff;
+  box-sizing: border-box;
+}
+.xxt-toggle input:checked + .xxt-checkbox-wrap {
+  background: var(--xxt-grad); border-color: transparent;
+  box-shadow: 0 3px 8px -3px rgba(124,92,237,0.6);
+}
+.xxt-toggle input:checked + .xxt-checkbox-wrap::after {
+  content: ''; width: 4px; height: 8px;
+  border: solid #fff; border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-1px);
+}
+/* 设置弹窗里的开关只是「方块 + 文字」的排版，不套面板那套卡片外观。 */
+#xxt-settings-modal .xxt-setting-row .xxt-toggle {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; margin: 0; border: 0; background: transparent; border-radius: 0;
+}
+#xxt-settings-modal .xxt-setting-row .xxt-toggle:hover { background: transparent; }
 #xxt-panel .xxt-toggle {
   display: flex; align-items: center; justify-content: space-between; gap: 9px;
   margin-top: 6px; padding: 8px 9px; border-radius: 10px;
@@ -3508,12 +3593,6 @@ Typr["U"] = {
 /* DOM 顺序是 input → wrap → span，用 order 让文案在左、方块在右。 */
 #xxt-panel .xxt-toggle .xxt-checkbox-wrap { order: 2; }
 #xxt-panel .xxt-toggle span { order: 1; flex: 1; min-width: 0; }
-#xxt-panel .xxt-toggle .xxt-checkbox-wrap {
-  flex-shrink: 0; width: 17px; height: 17px; margin-top: 0;
-  border: 1.5px solid #cbd5e1; border-radius: 5px;
-  display: flex; align-items: center; justify-content: center;
-  transition: all .18s cubic-bezier(.34,1.56,.64,1); background: #fff;
-}
 #xxt-panel .xxt-toggle input { display: none; }
 #xxt-panel .xxt-toggle input:checked + .xxt-checkbox-wrap {
   background: var(--xxt-grad); border-color: transparent;
@@ -3822,7 +3901,7 @@ Typr["U"] = {
 #xxt-batch-modal .xxt-batch-empty { padding:32px 10px; color:#9ca3af; text-align:center; font-size:12px; line-height:1.7; }
 #xxt-batch-modal .xxt-batch-item { display:flex; gap:10px; align-items:center; padding:10px 11px; margin-bottom:7px; border:1px solid var(--xxt-border); border-radius:12px; background:var(--xxt-surface-solid); transition:all .2s ease; }
 #xxt-batch-modal .xxt-batch-item:hover { border-color:rgba(124,92,240,.42); }
-#xxt-batch-modal .xxt-batch-item input { width:16px; height:16px; flex:0 0 auto; accent-color:var(--xxt-accent); cursor:pointer; }
+#xxt-batch-modal .xxt-batch-item input { width:16px !important; height:16px !important; min-width:16px !important; min-height:16px !important; flex:0 0 auto !important; cursor:pointer !important; }
 #xxt-batch-modal .xxt-batch-item-main { min-width:0; flex:1; }
 #xxt-batch-modal .xxt-batch-item-title { color:var(--xxt-text); font-size:12.5px; line-height:1.45; font-weight:700; }
 #xxt-batch-modal .xxt-batch-item-meta { margin-top:3px; color:#9ca3af; font-size:10.5px; line-height:1.35; }
@@ -4739,6 +4818,10 @@ Typr["U"] = {
 }
 [data-xxt-theme="dark"] #xxt-panel .xxt-toggle:hover { background: #1f1f33; border-color: rgba(167,139,250,0.45); }
 [data-xxt-theme="dark"] #xxt-panel .xxt-toggle .xxt-checkbox-wrap {
+  border-color: #585b70; background: #11111b;
+}
+/* 设置弹窗里的开关也要跟暗色主题（面板外的那份样式不能漏） */
+[data-xxt-theme="dark"] #xxt-settings-modal .xxt-checkbox-wrap {
   border-color: #585b70; background: #11111b;
 }
 [data-xxt-theme="dark"] #xxt-panel .xxt-toggle span { color: #cdd6f4; }
@@ -6848,7 +6931,7 @@ Typr["U"] = {
             label.dataset.fmt = item.value;
             label.style.cssText = 'display:grid;grid-template-columns:18px 1fr;gap:9px;align-items:start;padding:10px 12px;border:1px solid #e5e7eb;border-radius:12px;cursor:pointer;transition:all .18s ease;';
             label.innerHTML = `
-              <input type="radio" name="xxt-export-fmt" value="${xxtEscapeAttr(item.value)}"${item.value === state.format ? ' checked' : ''} style="margin-top:2px;accent-color:#7c5cf0;cursor:pointer;">
+              <input type="radio" name="xxt-export-fmt" class="xxt-dialog-radio" value="${xxtEscapeAttr(item.value)}"${item.value === state.format ? ' checked' : ''} style="margin-top:2px;cursor:pointer;">
               <span>
                 <span style="display:block;font-size:13px;font-weight:800;">${xxtEscapeHtml(item.label)}</span>
                 <span style="display:block;margin-top:2px;font-size:11px;color:#6b7280;line-height:1.5;">${xxtEscapeHtml(item.hint || '')}</span>
@@ -6866,7 +6949,7 @@ Typr["U"] = {
             const row = document.createElement('label');
             row.style.cssText = 'display:grid;grid-template-columns:18px 1fr;gap:9px;align-items:start;cursor:pointer;';
             row.innerHTML = `
-              <input type="checkbox" data-opt="${key}"${state[key] ? ' checked' : ''} style="margin-top:2px;accent-color:#7c5cf0;cursor:pointer;">
+              <input type="checkbox" class="xxt-dialog-checkbox" data-opt="${key}"${state[key] ? ' checked' : ''} style="margin-top:2px;cursor:pointer;">
               <span>
                 <span style="display:block;font-size:12.5px;font-weight:700;">${xxtEscapeHtml(title)}</span>
                 <span style="display:block;margin-top:1px;font-size:11px;color:#6b7280;line-height:1.5;">${xxtEscapeHtml(hint)}</span>
@@ -12861,7 +12944,7 @@ Typr["U"] = {
           ? `任务点 ${entry.knowledgeId}：开始后自动读取其中的章节测验任务`
           : `任务点 ${entry.taskPointId} · workId ${entry.workId}`);
         return `<label class="xxt-batch-item${stateClass}" data-batch-entry-id="${escapeHtml(entry.id)}">
-          <input type="checkbox" data-batch-select="${index}"${entry.selected ? ' checked' : ''}${running ? ' disabled' : ''}>
+          <input type="checkbox" class="xxt-dialog-checkbox" data-batch-select="${index}"${entry.selected ? ' checked' : ''}${running ? ' disabled' : ''}>
           <span class="xxt-batch-item-main"><span class="xxt-batch-item-title">${escapeHtml(entry.label)}</span><span class="xxt-batch-item-meta">${escapeHtml(meta)}</span></span>
           <span class="xxt-batch-item-state">${stateText}</span>
         </label>`;
