@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.8
+// @version      1.11.9
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -3060,7 +3060,29 @@ Typr["U"] = {
   font-size: 13px; color: var(--xxt-text);
   max-height: calc(100vh - 96px);
   display: flex; flex-direction: column; overflow: hidden;
+  /* 容器查询：面板宽度变化时，内部布局按可用宽度自适应。
+     面板本身是 fixed 定位，用 container-type 让子元素以面板宽度为基准，
+     而不是视口宽度。 */
+  container-type: inline-size;
+  container-name: xxtpanel;
 }
+/* ===== 最小化状态 =====
+   只保留标题栏一条，内容区整体收起。标题栏点击可展开。
+   用 xxt-collapsed 类而不是 display:none，保证拖拽仍然可用。 */
+#xxt-panel.xxt-collapsed { max-height: none; }
+#xxt-panel.xxt-collapsed .xxt-scroll,
+#xxt-panel.xxt-collapsed .xxt-panel-footer { display: none !important; }
+#xxt-panel.xxt-collapsed .xxt-header {
+  border-bottom: none;
+  border-radius: var(--xxt-radius);
+  padding: 8px 10px 8px;
+}
+#xxt-panel.xxt-collapsed .xxt-brand-icon { width: 26px; height: 26px; flex-basis: 26px; border-radius: 9px; }
+#xxt-panel.xxt-collapsed .xxt-brand-icon svg { width: 14px; height: 14px; }
+#xxt-panel.xxt-collapsed .xxt-header h3 { font-size: 12.5px; }
+#xxt-panel.xxt-collapsed #xxt-collapseBtn svg { transform: rotate(90deg); }
+/* 收起后把拖拽光标从标题栏手型改成可点击的指针 */
+#xxt-panel.xxt-collapsed .xxt-header { cursor: pointer; }
 #xxt-panel .xxt-scroll {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
   padding: 12px 12px 10px; display: flex; flex-direction: column;
@@ -3339,8 +3361,31 @@ Typr["U"] = {
   border: 1px solid var(--xxt-border-soft);
   box-shadow: var(--xxt-shadow-card);
   transition: transform .18s ease, border-color .18s ease;
+  font: inherit; color: inherit; cursor: pointer; width: 100%;
+  display: block; text-align: center;
 }
 #xxt-panel .xxt-stat-item:hover { transform: translateY(-1px); border-color: #ddd6fe; }
+#xxt-panel .xxt-stat-item:focus-visible { outline: none; box-shadow: var(--xxt-ring); }
+/* 选中态：只显示当前题型时高亮 */
+#xxt-panel .xxt-stat-item.is-on {
+  border-color: #a78bfa;
+  background: linear-gradient(135deg, rgba(237,233,254,.9) 0%, rgba(238,242,255,.75) 100%);
+  box-shadow: 0 0 0 2px rgba(167,139,250,.22), var(--xxt-shadow-card);
+}
+#xxt-panel .xxt-stat-item.is-on .xxt-num { background: none; -webkit-text-fill-color: #6d28d9; color: #6d28d9; }
+/* 筛选提示条 */
+#xxt-panel .xxt-type-filter-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 0 0 7px; padding: 6px 9px; border-radius: 10px;
+  border: 1px solid rgba(167,139,250,.42);
+  background: rgba(237,233,254,.62);
+  font-size: 11.5px; color: #5b21b6; font-weight: 600;
+}
+#xxt-panel .xxt-type-filter-note .xxt-filter-clear {
+  flex: 0 0 auto; border: 1px solid #c4b5fd; background: #fff; color: #6d28d9;
+  border-radius: 8px; padding: 2px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+#xxt-panel .xxt-type-filter-note .xxt-filter-clear:hover { background: #f5f3ff; border-color: #a78bfa; }
 #xxt-panel .xxt-stat-item .xxt-num {
   font-size: 20px; font-weight: 900; line-height: 1.1;
   letter-spacing: -.02em;
@@ -3571,6 +3616,23 @@ Typr["U"] = {
 #xxt-panel .xxt-settings-btn:hover { background: #ede9fe; color: #6d28d9; transform: rotate(35deg); }
 #xxt-panel .xxt-settings-btn:active { transform: scale(.92); }
 #xxt-panel .xxt-settings-btn svg { width: 13px; height: 13px; fill: currentColor; }
+/* ===== 最小化按钮 =====
+ * 独立于 .xxt-settings-btn：那个类在 hover 时会旋转，
+ * 最小化按钮需要保持图标稳定（收起时旋转 90° 变成竖线）。 */
+#xxt-panel .xxt-collapse-btn {
+  width: 26px; height: 26px; flex: 0 0 26px; border-radius: 9px;
+  border: 1px solid var(--xxt-border-soft); background: var(--xxt-surface-solid);
+  color: var(--xxt-text-muted); cursor: pointer; padding: 0;
+  display: grid; place-items: center;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+#xxt-panel .xxt-collapse-btn:hover { background: #ede9fe; color: #6d28d9; border-color: #ddd6fe; }
+#xxt-panel .xxt-collapse-btn:active { transform: scale(.92); }
+#xxt-panel .xxt-collapse-btn:focus-visible { outline: none; box-shadow: var(--xxt-ring); }
+#xxt-panel .xxt-collapse-btn svg {
+  width: 14px; height: 14px; display: block;
+  transition: transform .22s cubic-bezier(.4,0,.2,1);
+}
 
 /* 所有脚本浮窗都可从标题栏拖动；表单控件和关闭按钮仍保持正常点击。 */
 #xxt-panel.xxt-draggable .xxt-header,
@@ -4268,6 +4330,13 @@ Typr["U"] = {
 #xxt-editor-modal .xxt-editor-card-head .xxt-editor-label {
   margin: 0; font-size: 13.5px; font-weight: 800; color: #1e293b;
 }
+/* 题号旁边的「题型 第几道/共几道」小徽标 */
+#xxt-editor-modal .xxt-editor-seq {
+  display: inline-block; margin-left: 7px; padding: 1px 7px;
+  border-radius: 999px; border: 1px solid #ddd6fe; background: #f5f3ff;
+  color: #6d28d9; font-size: 10.5px; font-weight: 700; white-space: nowrap;
+  vertical-align: 1px;
+}
 #xxt-editor-modal .xxt-editor-note {
   margin: 7px 0 0; padding: 6px 9px; border-radius: 8px;
   background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8;
@@ -4441,6 +4510,28 @@ Typr["U"] = {
   #xxt-editor-modal .xxt-editor-actions button { padding: 8px 16px; }
 }
 
+/* ===== 容器查询：面板宽度自适应 =====
+ * 面板是 fixed 定位，宽度不随视口变化（默认 376px），所以用
+ * container query（@container）而不是媒体查询来判断“面板变窄了”。
+ * 后续如果加了缩放功能，这里的断点会自动跟着生效。 */
+/* 面板变窄：主操作按钮改单列堆叠，避免文字被截断 */
+@container xxtpanel (max-width: 300px) {
+  #xxt-panel .xxt-primary-actions { grid-template-columns: 1fr; }
+  #xxt-panel .xxt-stat { grid-template-columns: 1fr; }
+  #xxt-panel .xxt-header h3 { font-size: 12.5px; }
+  #xxt-panel .xxt-scroll { padding: 10px 9px 8px; }
+}
+/* 面板很窄：隐藏次要文案，只留图标与主标题 */
+@container xxtpanel (max-width: 240px) {
+  #xxt-panel .xxt-feedback-link { display: none; }
+  #xxt-panel .xxt-brand-icon { display: none; }
+}
+/* 面板很宽：统计卡片改三列，底部按钮留更多呼吸空间 */
+@container xxtpanel (min-width: 460px) {
+  #xxt-panel .xxt-stat { grid-template-columns: repeat(3, 1fr); }
+  #xxt-panel .xxt-scroll { padding: 14px 14px 12px; }
+}
+
 /* ===== 响应式微调 ===== */
 @media screen and (max-height: 700px) {
   #xxt-panel { top: 40px; max-height: calc(100vh - 56px); }
@@ -4595,6 +4686,18 @@ Typr["U"] = {
   box-shadow: 0 4px 12px -6px rgba(0,0,0,0.4);
 }
 [data-xxt-theme="dark"] #xxt-panel .xxt-stat-item:hover { border-color: #a78bfa; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-stat-item.is-on {
+  border-color: #a78bfa;
+  background: linear-gradient(135deg, rgba(124,58,237,.28) 0%, rgba(79,70,229,.20) 100%);
+  box-shadow: 0 0 0 2px rgba(167,139,250,.25), 0 4px 12px -6px rgba(0,0,0,0.4);
+}
+[data-xxt-theme="dark"] #xxt-panel .xxt-stat-item.is-on .xxt-num { -webkit-text-fill-color: #ddd6fe; color: #ddd6fe; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-type-filter-note {
+  border-color: rgba(167,139,250,.38); background: rgba(124,58,237,.18); color: #ddd6fe;
+}
+[data-xxt-theme="dark"] #xxt-panel .xxt-type-filter-note .xxt-filter-clear {
+  background: #1b1b2b; border-color: rgba(167,139,250,.45); color: #ddd6fe;
+}
 [data-xxt-theme="dark"] #xxt-panel .xxt-stat-item .xxt-num {
   -webkit-text-fill-color: #c4b5fd; color: #c4b5fd; background: none;
 }
@@ -4667,6 +4770,12 @@ Typr["U"] = {
 /* ===== 设置弹窗暗色 ===== */
 [data-xxt-theme="dark"] #xxt-panel .xxt-settings-btn { background: rgba(205,214,244,.08); color: #a6adc8; }
 [data-xxt-theme="dark"] #xxt-panel .xxt-settings-btn:hover { background: rgba(167,139,250,0.22); color: #c4b5fd; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-collapse-btn {
+  background: rgba(205,214,244,.08); color: #a6adc8; border-color: rgba(205,214,244,.14);
+}
+[data-xxt-theme="dark"] #xxt-panel .xxt-collapse-btn:hover {
+  background: rgba(167,139,250,0.22); color: #c4b5fd; border-color: rgba(167,139,250,.3);
+}
 [data-xxt-theme="dark"] #xxt-settings-modal .xxt-modal-box {
   --xxt-surface-solid: #1e1e2e;
   --xxt-border: #313244;
@@ -4825,6 +4934,9 @@ Typr["U"] = {
 [data-xxt-theme="dark"] #xxt-editor-modal .xxt-editor-card:hover { border-color:rgba(167,139,250,.5); }
 [data-xxt-theme="dark"] #xxt-editor-modal .xxt-editor-card-head { border-bottom-color:rgba(205,214,244,.1); }
 [data-xxt-theme="dark"] #xxt-editor-modal .xxt-editor-card-head .xxt-editor-label { color:#f5f7fb; }
+[data-xxt-theme="dark"] #xxt-editor-modal .xxt-editor-seq {
+  border-color: rgba(167,139,250,.4); background: rgba(124,58,237,.2); color: #ddd6fe;
+}
 [data-xxt-theme="dark"] #xxt-editor-modal .xxt-editor-label { color:#a6adc8; }
 [data-xxt-theme="dark"] #xxt-editor-modal .xxt-editor-note { background:rgba(59,130,246,.14); border-color:rgba(96,165,250,.32); color:#93c5fd; }
 [data-xxt-theme="dark"] #xxt-editor-modal textarea, [data-xxt-theme="dark"] #xxt-editor-modal input[type="text"] { background:#11111b; color:#cdd6f4; border-color:#45475a; }
@@ -4876,6 +4988,7 @@ Typr["U"] = {
     },
     enableDrag: true,          // 所有脚本浮窗拖拽，默认开启
     autoExtract: true,         // 识别到题目自动提取，默认开启
+    panelCollapsed: false,     // 面板是否处于最小化状态
     rememberPanelPosition: true, // 记住所有窗口位置，默认开启
     panelPosition: null,        // 记住的面板位置 { left, top }
     floatingPositions: {},      // 各浮窗位置 { panel: { left, top }, ... }
@@ -4920,6 +5033,7 @@ Typr["U"] = {
           // 旧版本只支持主面板拖拽且默认关闭；升级后默认开启全部浮窗拖拽。
           enableDrag: saved.allUiDragInitialized ? saved.enableDrag !== false : DEFAULT_SETTINGS.enableDrag,
           autoExtract: saved.autoExtract !== undefined ? saved.autoExtract !== false : DEFAULT_SETTINGS.autoExtract,
+          panelCollapsed: saved.panelCollapsed === true,
           rememberPanelPosition: saved.rememberPanelPosition !== undefined ? saved.rememberPanelPosition : DEFAULT_SETTINGS.rememberPanelPosition,
           panelPosition: saved.panelPosition || null,
           floatingPositions: saved.floatingPositions && typeof saved.floatingPositions === 'object' ? saved.floatingPositions : {},
@@ -4935,6 +5049,8 @@ Typr["U"] = {
       shortcut: { ...DEFAULT_SETTINGS.shortcut },
       exportConfig: { ...DEFAULT_SETTINGS.exportConfig },
       enableDrag: DEFAULT_SETTINGS.enableDrag,
+      autoExtract: DEFAULT_SETTINGS.autoExtract,
+      panelCollapsed: DEFAULT_SETTINGS.panelCollapsed,
       rememberPanelPosition: DEFAULT_SETTINGS.rememberPanelPosition,
       panelPosition: null,
       floatingPositions: {},
@@ -5547,6 +5663,9 @@ Typr["U"] = {
       ...(question.typeReason ? { typeReason: String(question.typeReason).substring(0, 300) } : {}),
       ...(question.suggestedType ? { suggestedType: String(question.suggestedType).substring(0, 20) } : {}),
       ...(question.typeSource === 'ai' ? { typeSource: 'ai' } : {}),
+      // 页面原始题号：题库里保留它，导出/编辑时能对回页面上的第几题。
+      ...(Number.isFinite(Number(question.qnum)) && Number(question.qnum) > 0
+        ? { qnum: Number(question.qnum) } : {}),
       myAnswer: '', isWrong: false
     };
   }
@@ -6990,6 +7109,15 @@ Typr["U"] = {
   // 单题题干超过这个字数基本只能是「截取范围跨出了题目区域」的产物：
   // 真实题目（含材料题）远不到这个量级，而误截会把整页/整块界面卷进来。
   const XXT_MAX_STEM_TEXT_LENGTH = 1200;
+
+  // 轻量探针：页面上有没有可能包含题目的容器。
+  // 一次 querySelector 比全页扫描便宜两个数量级，用来在「没有题目的页面」
+  // 上提前退出（个人空间、课程首页、消息中心等都会注入本脚本）。
+  const XXT_QUESTION_CONTAINER_SELECTOR = '.questionLi, .TiMu, .mark_item, .aiArea, .u-questionItem, .questionItem, .Py-mian1, .Zy_TItle, .newTestType';
+  function documentHasQuestionContainer(root) {
+    const scope = root && root.querySelector ? root : document;
+    try { return !!scope.querySelector(XXT_QUESTION_CONTAINER_SELECTOR); } catch (e) { return false; }
+  }
 
   // 取页面里的全部元素，并剔除脚本自身界面。
   // 注意：不能对每个元素调用 closest(XXT_OWN_UI_SELECTOR)——那是
@@ -9452,6 +9580,7 @@ Typr["U"] = {
           const myAnswer = extractMyAnswer(qLi, questionType);
           if (myAnswer) hasAnyMyAnswer = true;
           const data = {
+            qnum: extractQuestionNumber(qLi, qtContent),
             stem, stemContent,
             options, correctAnswer, correctAnswerContent,
             myAnswer, explanation: extractExplanation(qLi), isWrong: false
@@ -9523,6 +9652,7 @@ Typr["U"] = {
     options.sort((a, b) => a.letter.localeCompare(b.letter));
 
     return {
+      qnum: extractQuestionNumber(qLi, markName),
       stem, stemContent, options,
       correctAnswer: '', correctAnswerContent: [],
       myAnswer: '', isWrong: false
@@ -11004,6 +11134,12 @@ Typr["U"] = {
   // 选择范围仅作用于当前面板数据，不会删除未勾选题目。
   let selectedExportQuestionKeys = null;
 
+  // 题型筛选：null 代表“全部题型”。用户在面板统计区点某个题型卡片后，
+  // 编辑器、预览、导出、复制、存题库都只处理该题型。
+  // 这层筛选与 selectedExportQuestionKeys（逐题勾选）是正交的：
+  // 前者按题型缩小范围，后者按题目缩小范围。
+  let activeTypeFilter = null;
+
   function exportQuestionKey(type, question) {
     return bankQuestionIdentity(type, question);
   }
@@ -11012,12 +11148,27 @@ Typr["U"] = {
     selectedExportQuestionKeys = null;
   }
 
+  // 按题型筛选后的数据。filterType 为 null 时原样返回。
+  function filterDataByType(data = extractedData, filterType = activeTypeFilter) {
+    if (!data || !data.results || !filterType) return data;
+    if (!data.results[filterType] || !data.results[filterType].length) return null;
+    const typeOrder = (data.typeOrder || QUESTION_BANK_SLOTS).filter(type => type === filterType);
+    return createExtractedDataFromResults({ [filterType]: data.results[filterType] }, typeOrder, data.title);
+  }
+
   function getSelectedQuestionCount(data = extractedData) {
     if (!data || !data.results) return 0;
-    if (selectedExportQuestionKeys === null) return Object.values(data.results).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+    // 题型筛选优先：先按题型缩小范围，再按逐题勾选缩小范围。
+    // 与 getSelectedExtractedData 的顺序保持一致，否则面板上显示的
+    // “导出范围：已选 N 题”会和实际导出的题数对不上。
+    const typed = filterDataByType(data);
+    if (!typed || !typed.results) return 0;
+    if (selectedExportQuestionKeys === null) {
+      return Object.values(typed.results).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+    }
     let count = 0;
-    (data.typeOrder || Object.keys(data.results)).forEach(type => {
-      (data.results[type] || []).forEach(question => {
+    (typed.typeOrder || Object.keys(typed.results)).forEach(type => {
+      (typed.results[type] || []).forEach(question => {
         if (selectedExportQuestionKeys.has(exportQuestionKey(type, question))) count++;
       });
     });
@@ -11025,12 +11176,17 @@ Typr["U"] = {
   }
 
   function getSelectedExtractedData(data = extractedData) {
-    if (!data || !data.results || selectedExportQuestionKeys === null) return data;
-    const results = Object.fromEntries(QUESTION_BANK_TYPES.map(type => [type,
-      (data.results[type] || []).filter(question => selectedExportQuestionKeys.has(exportQuestionKey(type, question)))
+    // 先按题型筛选（面板统计区点选），再按题目勾选筛选。
+    const typed = filterDataByType(data);
+    if (!typed || !typed.results) return null;
+    if (selectedExportQuestionKeys === null) return typed;
+    // 用 QUESTION_BANK_SLOTS（含待归类）而不是 QUESTION_BANK_TYPES：
+    // 否则在编辑器里勾选过题目后，待归类题会被整类丢掉。
+    const results = Object.fromEntries(QUESTION_BANK_SLOTS.map(type => [type,
+      (typed.results[type] || []).filter(question => selectedExportQuestionKeys.has(exportQuestionKey(type, question)))
     ]));
-    const typeOrder = (data.typeOrder || QUESTION_BANK_TYPES).filter(type => results[type] && results[type].length);
-    return createExtractedDataFromResults(results, typeOrder, data.title);
+    const typeOrder = (typed.typeOrder || QUESTION_BANK_SLOTS).filter(type => results[type] && results[type].length);
+    return createExtractedDataFromResults(results, typeOrder, typed.title);
   }
 
   function updateExportSelectionSummary() {
@@ -11038,6 +11194,15 @@ Typr["U"] = {
     if (!summary || !extractedData) return;
     const selected = getSelectedQuestionCount(extractedData);
     const total = extractedData.total || 0;
+    // 题型筛选生效时，明确告诉用户「当前只导出某一题型」，
+    // 否则「已选 25 / 500 题」会让人以为漏选了 475 道。
+    const typeLabels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
+    if (activeTypeFilter) {
+      const label = typeLabels[activeTypeFilter] || activeTypeFilter;
+      summary.textContent = `导出范围：仅${label} ${selected} 题（共 ${total} 题）`;
+      summary.classList.add('xxt-selection-limited');
+      return;
+    }
     summary.textContent = selected === total ? `导出范围：全部 ${total} 题` : `导出范围：已选 ${selected} / ${total} 题`;
     summary.classList.toggle('xxt-selection-limited', selected !== total);
   }
@@ -11082,6 +11247,9 @@ Typr["U"] = {
           <a class="xxt-feedback-link" id="xxt-feedbackLink"
              href="https://qm.qq.com/cgi-bin/qm/qr?k=576pg6G95bKB3A1nGXaUo3pY_xYdeBEW&amp;jump_from=webapi&amp;authKey=VEDKaRZobYLzHSWu87P/RqGVH6E7FiPrCfcNpkBURCDt3TbVCWJ8mUZ3yh3obWIa"
              target="_blank" rel="noopener noreferrer" title="加入 QQ 群反馈问题">QQ群反馈</a>
+          <button class="xxt-collapse-btn" id="xxt-collapseBtn" title="最小化面板" aria-label="最小化面板" aria-expanded="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+          </button>
           <button class="xxt-settings-btn" id="xxt-historyBtn" title="历史记录">
             <svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
           </button>
@@ -11129,6 +11297,7 @@ Typr["U"] = {
         </section>
         <div id="xxt-status" class="xxt-hidden"></div>
         <div id="xxt-result" class="xxt-hidden">
+          <div id="xxt-type-filter-note" class="xxt-type-filter-note xxt-hidden"></div>
           <div id="xxt-stat" class="xxt-stat"></div>
           <div class="xxt-result-actions" style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px;">
             <button type="button" id="xxt-btnEdit" class="xxt-btn xxt-btn-outline" style="width:100%;font-weight:700;cursor:pointer;pointer-events:auto;">查看、编辑 / 选择题目</button>
@@ -11323,6 +11492,9 @@ Typr["U"] = {
     // MutationObserver 能捕到题目区被替换的时刻。
     const autoExtractObserver = new MutationObserver(() => {
       if (!isAutoExtractAllowed()) return;
+      // 先跑一次便宜的选择器探针：课程首页/个人空间等页面也会注入本脚本，
+      // 它们的 DOM 变动很频繁，不加这道门就会一直在唤醒自动提取调度。
+      if (!documentHasQuestionContainer(document)) return;
       scheduleAutoExtract(700);
     });
     withDocumentBody(body => {
@@ -11778,6 +11950,39 @@ Typr["U"] = {
       renderHistoryList();
       historyModal.classList.add('open');
     });
+
+    // ===== 最小化 / 展开面板 =====
+    // 收起后只留标题栏；标题栏（除工具按钮外）点击可展开。
+    // 状态存到 settings，重开页面后保持。
+    const collapseBtn = document.getElementById('xxt-collapseBtn');
+    const setPanelCollapsed = (collapsed, persist = true) => {
+      panel.classList.toggle('xxt-collapsed', !!collapsed);
+      if (collapseBtn) {
+        collapseBtn.title = collapsed ? '展开面板' : '最小化面板';
+        collapseBtn.setAttribute('aria-label', collapsed ? '展开面板' : '最小化面板');
+        collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      }
+      if (persist) {
+        currentSettings.panelCollapsed = !!collapsed;
+        saveSettings(currentSettings);
+      }
+    };
+    if (collapseBtn) {
+      collapseBtn.addEventListener('click', event => {
+        event.stopPropagation();
+        setPanelCollapsed(!panel.classList.contains('xxt-collapsed'));
+      });
+    }
+    // 点击标题栏空白处展开（收起状态下才生效，展开状态不干扰拖拽）。
+    const panelHeader = panel.querySelector('.xxt-header');
+    if (panelHeader) {
+      panelHeader.addEventListener('click', event => {
+        if (!panel.classList.contains('xxt-collapsed')) return;
+        if (event.target && event.target.closest && event.target.closest('.xxt-header-tools')) return;
+        setPanelCollapsed(false);
+      });
+    }
+    if (currentSettings.panelCollapsed) setPanelCollapsed(true, false);
     historyCloseBtn.addEventListener('click', () => { historyModal.classList.remove('open'); });
     historyModal.addEventListener('click', (e) => {
       if (e.target === historyModal) historyModal.classList.remove('open');
@@ -15112,7 +15317,18 @@ Typr["U"] = {
           titleRow.className = 'xxt-editor-card-head-left';
           const title = document.createElement('div');
           title.className = 'xxt-editor-label';
-          title.textContent = `第 ${qIndex + 1} 题`;
+          // 题号：优先用页面上的真实题号（qnum），没有时退回分区内序号。
+          // 旁边补一个「该题型第几道 / 共几道」，方便在筛选后仍能定位。
+          const pageNum = Number(q.qnum) > 0 ? Number(q.qnum) : 0;
+          const seqText = `第 ${qIndex + 1} 题`;
+          title.textContent = pageNum ? `第 ${pageNum} 题` : seqText;
+          if (pageNum) {
+            title.title = `本页第 ${pageNum} 题（${seqText}）`;
+            const seqBadge = document.createElement('span');
+            seqBadge.className = 'xxt-editor-seq';
+            seqBadge.textContent = `${qtype === '不确定' ? '待归类' : (editorTypeLabels[qtype] || qtype)} ${qIndex + 1}/${questions.length}`;
+            title.appendChild(seqBadge);
+          }
           titleRow.appendChild(title);
           if (session.kind === 'extracted') {
             const select = document.createElement('input');
@@ -15555,7 +15771,9 @@ Typr["U"] = {
       // 先打开弹窗再渲染，避免某一道异常题目导致点击后完全没有反馈。
       editorModal.classList.add('open');
       try {
-        renderEditor(extractedData);
+        // 面板上选中了某个题型时，编辑器只列该题型。
+        const filtered = filterDataByType(extractedData);
+        renderEditor(filtered || extractedData);
       } catch (error) {
         editorList.textContent = '题目编辑器加载失败，请重新提取后重试。';
         console.error('[学习通题目导出] 编辑器加载失败', error);
@@ -15570,10 +15788,43 @@ Typr["U"] = {
     // 通过面板委托仍能打开编辑器。
     panel.addEventListener('click', event => {
       const target = event.target && event.target.closest && event.target.closest('#xxt-btnEdit');
-      if (!target || event.__xxtEditorHandled || event.target === target) return;
-      event.__xxtEditorHandled = true;
-      openExtractedEditor();
+      if (target && !event.__xxtEditorHandled && event.target !== target) {
+        event.__xxtEditorHandled = true;
+        openExtractedEditor();
+        return;
+      }
+      // 统计区题型卡片：点一下只看该题型，再点一下取消。
+      const statChip = event.target && event.target.closest && event.target.closest('.xxt-stat-item[data-stat-type]');
+      if (statChip) {
+        const type = statChip.dataset.statType;
+        setActiveTypeFilter(activeTypeFilter === type ? null : type);
+        return;
+      }
+      // 筛选提示条上的“显示全部”。
+      const clearBtn = event.target && event.target.closest && event.target.closest('#xxt-clearTypeFilter');
+      if (clearBtn) {
+        setActiveTypeFilter(null);
+        return;
+      }
     });
+
+    // 切换题型筛选：统计卡片高亮、编辑器只列该题型、导出/复制/存题库只处理该题型。
+    function setActiveTypeFilter(type) {
+      if (type && (!extractedData || !extractedData.results || !extractedData.results[type] || !extractedData.results[type].length)) {
+        showStatus(els, '该题型没有题目', 'warn');
+        return;
+      }
+      activeTypeFilter = type || null;
+      // 题型换了，之前的逐题勾选不再适用（勾选集合按题型 identity 存储）。
+      selectedExportQuestionKeys = null;
+      renderStats(els);
+      updateFilename(els);
+      updateExportSelectionSummary();
+      const labels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
+      showStatus(els, activeTypeFilter
+        ? `已筛选：仅显示${labels[activeTypeFilter] || activeTypeFilter}（${extractedData.breakdown[activeTypeFilter] || 0} 题）`
+        : '已显示全部题型', 'ok');
+    }
     editorClose.addEventListener('click', () => { editorModal.classList.remove('open'); editorDraft = null; });
     editorCancel.addEventListener('click', () => { editorModal.classList.remove('open'); editorDraft = null; });
     editorSave.addEventListener('click', saveEditorChanges);
@@ -16242,10 +16493,23 @@ Typr["U"] = {
     for (const key of order) {
       const count = extractedData.breakdown[key] || 0;
       if (count > 0) {
-        html += `<div class="xxt-stat-item"><div class="xxt-num">${count}</div><div class="xxt-label">${typeLabels[key]}</div></div>`;
+        const active = activeTypeFilter === key;
+        html += `<button type="button" class="xxt-stat-item${active ? ' is-on' : ''}" data-stat-type="${xxtEscapeAttr(key)}" aria-pressed="${active ? 'true' : 'false'}" title="${active ? '点击取消筛选，显示全部题型' : `只看${typeLabels[key] || key}（${count} 题）`}"><div class="xxt-num">${count}</div><div class="xxt-label">${typeLabels[key] || key}</div></button>`;
       }
     }
     els.stat.innerHTML = html;
+    // 筛选生效时，统计区顶部给出「正在只看某一题型」的提示与退出入口。
+    const filterNote = els.stat.parentElement && els.stat.parentElement.querySelector('#xxt-type-filter-note');
+    if (filterNote) {
+      if (activeTypeFilter) {
+        const label = typeLabels[activeTypeFilter] || activeTypeFilter;
+        filterNote.classList.remove('xxt-hidden');
+        filterNote.innerHTML = `<span>当前只看 <strong>${xxtEscapeHtml(label)}</strong>（${extractedData.breakdown[activeTypeFilter] || 0} 题）</span><button type="button" class="xxt-filter-clear" id="xxt-clearTypeFilter">显示全部</button>`;
+      } else {
+        filterNote.classList.add('xxt-hidden');
+        filterNote.textContent = '';
+      }
+    }
     updateExportSelectionSummary();
   }
 
@@ -16279,6 +16543,10 @@ Typr["U"] = {
     // 在 iframe 中：提取题目并通过 postMessage 回传给父窗口，不创建 UI
     let iframeDebounceTimer = null;
     async function iframeExtract(requestId = '') {
+      // 轻量探针：页面上根本没有题目容器时直接返回，不跑全页提取。
+      // 学习通的个人空间/课程首页等页面也会注入本脚本，那些页面一道题都没有，
+      // 却每 2 秒做一次全页扫描，占用率很高。
+      if (!documentHasQuestionContainer(document)) return;
       await prepareFontCipherDecoder(document);
       const result = extractFromRoot(document);
       if (!hasQuestions(result)) return;
