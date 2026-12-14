@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.13
+// @version      1.11.14
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -8382,13 +8382,22 @@ Typr["U"] = {
 
   // 从新版 .answerBg 元素提取选项（富文本）
   function extractOptionFromAnswerBg(bg, index) {
-    const numOption = bg.querySelector('.num_option');
+    // 字母标签：单选/判断用 .num_option，多选用 .num_option_dx。
+    // 旧实现写死 .num_option（精确 class 匹配），多选题的选项全部匹配不到 → 返回 null。
+    // 实测作业作答页 10 道多选题全部 0 选项。
+    const numOption = bg.querySelector('.num_option, .num_option_dx');
     const answerP = bg.querySelector('.answer_p');
     if (numOption && answerP) {
-      const letter = (numOption.getAttribute('data') || numOption.textContent.trim() || String.fromCharCode(65 + index)).trim().toUpperCase();
+      // 判断题的 data 属性是 "true"/"false" 而不是字母，必须优先用 textContent。
+      // （与 extractOptionFromBeforeAfterLi 同一处理）
+      const rawLetter = (numOption.textContent || '').trim()
+        || (numOption.getAttribute('data') || '').trim()
+        || String.fromCharCode(65 + index);
+      const match = rawLetter.match(/^([A-H])(?:[.、．)）])?$/i);
+      const letter = match ? match[1].toUpperCase() : String.fromCharCode(65 + index);
       const content = extractRichContent(answerP);
       const text = richTextOnly(content);
-      if (letter && (text || hasRichContent(content))) return { letter, text, content };
+      if (text || hasRichContent(content)) return { letter, text, content };
     }
     return null;
   }

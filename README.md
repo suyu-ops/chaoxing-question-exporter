@@ -10,9 +10,9 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.13-7c3aed.svg" alt="Version 1.11.13"></a>
-<img src="https://img.shields.io/badge/lines-16288-6366f1.svg" alt="16288 lines">
-<img src="https://img.shields.io/badge/assertions-991-059669.svg" alt="991 assertions">
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.14-7c3aed.svg" alt="Version 1.11.14"></a>
+<img src="https://img.shields.io/badge/lines-16297-6366f1.svg" alt="16297 lines">
+<img src="https://img.shields.io/badge/assertions-1026-059669.svg" alt="1026 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
 
 <br>
@@ -63,9 +63,9 @@
 
 | 指标 | 数值 | 说明 |
 | --- | ---: | --- |
-| 脚本行数 | **16,288** | 单文件，无构建步骤、无打包工具、无 `package.json` |
-| 文件体积 | **815 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
-| 回归断言 | **991** | 39 个测试文件，覆盖从解析到 UI 的全链路 |
+| 脚本行数 | **16,297** | 单文件，无构建步骤、无打包工具、无 `package.json` |
+| 文件体积 | **816 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
+| 回归断言 | **1,026** | 40 个测试文件，覆盖从解析到 UI 的全链路 |
 | 导出格式 | **5** | DOCX / PDF / Markdown / TXT / JSON 备份 |
 | 导入格式 | **5** | JSON / TXT / Markdown（`.md`、`.markdown`）/ DOCX / PDF |
 | 题型分区 | **6** | 单选 / 多选 / 填空 / 判断 / 简答 / 待归类 |
@@ -274,6 +274,7 @@
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [1.11.14](./CHANGELOG.md#11114) | 修复 | 多选题选项全部丢失：字母标签是 `num_option_dx`，`extractOptionFromAnswerBg` 写死 `.num_option` 匹配不到 |
 | [1.11.13](./CHANGELOG.md#11113) | 修复 | 阅读理解题型未适配：共用题干 + 多个小题被压成 1 道题，10 道小题只剩 3 条待归类，且 myAnswer 全空 |
 | [1.11.12](./CHANGELOG.md#11112) | 修复 | 课程页里设置弹窗的开关变成 0×0、导出弹窗的格式单选与选项复选框全部消失 |
 | [1.11.11](./CHANGELOG.md#11111) | 重构 | 拆分 `createPanel` 巨型函数：静态 HTML 抽成模板常量，34 个无状态工具函数提到顶层，删除 23 个死函数，源码减 700 行 |
