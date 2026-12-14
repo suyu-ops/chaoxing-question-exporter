@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.12
+// @version      1.11.13
 // @run-at       document-start
 // @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -7992,6 +7992,20 @@ Typr["U"] = {
     return normalizeRichContent(parts);
   }
 
+  // 剥离「我的答案:」标签前缀。阅读理解小题的答案是
+  // .mark_key > span.colorDeep 里的裸文本（内含 <i>我的答案:</i>），
+  // 没有 .stuAnswerContent 容器，通用 extractMyAnswer 会直接判为未作答。
+  function stripMyAnswerLabel(content) {
+    const parts = (content || []).map(part => part.type === 'text' ? { ...part } : part);
+    for (const part of parts) {
+      if (part.type !== 'text') continue;
+      if (!part.text.trim()) continue;
+      part.text = part.text.replace(/^\s*(?:我的\s*答案|我的作答|答案)\s*[:：]?\s*/, '');
+      break;
+    }
+    return normalizeRichContent(parts);
+  }
+
   // 判断富文本是否有实质内容（文本或图片）
   function hasRichContent(content) {
     return (content || []).some(part => part.type === 'image' || (part.type === 'text' && part.text.trim()));
@@ -8492,6 +8506,56 @@ Typr["U"] = {
       ? spans.map(span => (span.textContent || '').replace(/\s+/g, '').trim()).filter(Boolean)
       : [(dd.textContent || '').replace(/^(?:我的答案|正确答案)\s*[：:]?/, '').replace(/\s+/g, ' ').trim()];
     return parts.join(' ');
+  }
+
+  // ==================== 阅读理解（共用题干 + 多个小题） ====================
+  // 结构：外层 .questionLi 只放「共用题干」，真正的小题在 .mark_read > .mark_item 里，
+  // 每小题自带 h3.mark_name / ul.mark_letter / div.mark_answer，结构与普通题完全一致。
+  //
+  // 旧实现把整个外层当一道题：题干是共用题干、选项被 byLetter 去重成第一小题的
+  // 那 5 个、答案也取第一小题的 —— 实测 3 个 .questionLi 里的 10 道小题只剩 3 条。
+  // 这里逐小题展开，并把共用题干拼在小题前面（否则小题脱离上下文无法作答）。
+  function isReadingQuestion(qLi) {
+    return !!(qLi && qLi.querySelector && qLi.querySelector('.mark_read > .mark_item'));
+  }
+
+  // 共用题干（外层 .mark_name），剥掉题号与「(阅读理解)」标签。
+  function extractReadingSharedStem(qLi) {
+    const nameEl = qLi && qLi.querySelector('.mark_name');
+    if (!nameEl) return null;
+    let content = stripQuestionPrefix(extractRichContent(nameEl));
+    // stripQuestionPrefix 的标签词表没有「阅读理解」，这里单独剥一次，
+    // 否则共用题干会带着「(阅读理解)」重复出现在每个小题前面。
+    content = normalizeRichContent((content || []).map(part => part.type === 'text'
+      ? { ...part, text: part.text.replace(/^\s*[［\[（【(]\s*阅读理解\s*题?\s*[］\]）】)]\s*/, '') }
+      : part));
+    return hasRichContent(content) ? content : null;
+  }
+
+  // 小题题干前缀是「(1) (单选题) 明确诊断…」。
+  // stripQuestionPrefix 只认「1. 」这种带点的题号，括号题号要单独剥一遍。
+  function stripReadingSubPrefix(content) {
+    const parts = (content || []).map(part => part.type === 'text' ? { ...part } : part);
+    for (const part of parts) {
+      if (part.type !== 'text' || !part.text.trim()) continue;
+      part.text = part.text.replace(/^\s*[（(]\s*\d{1,3}\s*[)）]\s*/, '');
+      break;
+    }
+    return stripQuestionPrefix(normalizeRichContent(parts));
+  }
+
+  // 阅读理解小题的答案：.mark_key > span.colorDeep / span.colorGreen 里的
+  // 裸文本（内含 <i>我的答案:</i>），没有 .stuAnswerContent 容器。
+  // 通用 extractMyAnswer 遇到这种结构会直接判为未作答（实测 myAnswer 全空）。
+  function extractReadingSubAnswer(subItem, kind) {
+    const cls = kind === 'correct' ? '.colorGreen' : '.colorDeep';
+    const markKey = subItem && subItem.querySelector('.mark_answer .mark_key');
+    const el = markKey && markKey.querySelector(cls);
+    if (!el) return '';
+    const content = kind === 'correct'
+      ? stripAnswerLabel(extractRichContent(el))
+      : stripMyAnswerLabel(extractRichContent(el));
+    return richContentToText(content, () => '').replace(/\s+/g, ' ').trim();
   }
 
   // 兼容已完成考试的新版阅卷页：该页面通常用 .Zy_ulTop > li，
@@ -9625,6 +9689,74 @@ Typr["U"] = {
 
           const questionLis = markItem.querySelectorAll('.questionLi');
         questionLis.forEach(qLi => {
+          // 阅读理解：外层只有共用题干，真正的小题在 .mark_read > .mark_item。
+          // 旧实现把整块当一道题：题干是共用题干、选项被 byLetter 去重成第一小题
+          // 的那 5 个、答案也取第一小题的（实测 10 道小题只剩 3 条）。
+          // 这里逐小题展开，并沿用小题自己的题型标签（多为单选）。
+          if (isReadingQuestion(qLi)) {
+            const sharedStemContent = extractReadingSharedStem(qLi);
+            const subItems = Array.from(qLi.querySelectorAll('.mark_read > .mark_item'));
+            const outerQnum = extractQuestionNumber(qLi, qLi.querySelector('.mark_name'));
+
+            subItems.forEach((subItem, subIndex) => {
+              const subName = subItem.querySelector('.mark_name');
+              if (!subName) return;
+              const subContent = stripReadingSubPrefix(extractRichContent(subName));
+              if (!hasRichContent(subContent)) return;
+
+              // 题型取小题自带的标签（.colorShallow，如「(单选题)」）。
+              // 绝不能用外层的「(阅读理解)」——TYPE_RULES 会把它归待归类。
+              const subLabel = subItem.querySelector('.mark_name .colorShallow');
+              const subType = subLabel
+                ? (detectTypeFromLabelText(subLabel.textContent || '') || sectionType)
+                : sectionType;
+              if (!results[subType]) return;
+
+              // 共用题干 + 小题题干：小题脱离共用题干就没法作答。
+              // 用空行隔开，避免导出时两段粘在一起。
+              const combinedContent = sharedStemContent
+                ? normalizeRichContent([
+                    ...sharedStemContent,
+                    { type: 'break' },
+                    { type: 'text', text: `（${subIndex + 1}）` },
+                    ...subContent
+                  ])
+                : subContent;
+              const stem = formatRichForText(combinedContent);
+
+              const options = extractChoiceOptions(subItem);
+              const myAnswer = extractReadingSubAnswer(subItem, 'my');
+              const correctAnswerContent = extractReadingSubAnswer(subItem, 'correct');
+              const correctAnswer = correctAnswerContent;
+              if (myAnswer) hasAnyMyAnswer = true;
+              if (correctAnswer) hasCorrectAnswer = true;
+
+              const data = {
+                // 页面题号是外层的（如 21），小题没有自己的页面题号。
+                qnum: outerQnum,
+                stem, stemContent: combinedContent,
+                options,
+                correctAnswer, correctAnswerContent: correctAnswer ? [{ type: 'text', text: correctAnswer }] : [],
+                myAnswer, explanation: extractExplanation(subItem), isWrong: false,
+                readingGroup: { index: subIndex + 1, total: subItems.length }
+              };
+              applyQuestionScoreInfo(data, subItem, subName);
+              // 页面已给了正确答案，禁止 applyScoreDerivedAnswer 拿我的答案顶替。
+              if (correctAnswer) {
+                data.correctAnswerSource = 'page-reading';
+                data.correctAnswerContent = [{ type: 'text', text: correctAnswer }];
+              }
+              const wrong = isAnswerWrong(subItem, myAnswer, data.correctAnswer, subType)
+                || isDataAnswerWrong(data, subType);
+              data.isWrong = wrong;
+              if (wrong) wrongCount++;
+
+              if (!typeOrder.includes(subType)) typeOrder.push(subType);
+              results[subType].push(data);
+            });
+            return;
+          }
+
           // 配比选择题：整块只有一句「【配比选择题】」，真正的小题在
           // .B_stem > .order_answer。旧实现把共用备选答案当本题选项、
           // 5 个小题全丢。改为逐小题展开，每小题带共用选项和各自的答案。
