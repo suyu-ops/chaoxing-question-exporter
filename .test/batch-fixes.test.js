@@ -87,8 +87,9 @@ const src = fs.readFileSync(path.join(__dirname, '..', '学习通题目导出.us
   check('解析选择器清单已定义', /const XXT_EXPLANATION_SELECTORS = \[/.test(src), true);
   check('标签锚点正则已定义', /const XXT_EXPLANATION_LABEL_RE = /.test(src), true);
   const injectCount = (src.match(/explanation: extractExplanation\(/g) || []).length;
-  // 阅卷页 / 随堂练习 / 章节测验 / 作业详情 / 配比题 / 阅读理解 共 7 个分支。
-  check('7 个提取分支都注入 explanation', injectCount, 7);
+  // 阅卷页 / 随堂练习 / 章节测验 / 作业详情 / 配比题 / 阅读理解 共 7 个分支，
+  // 外加作业作答页的 4 个复合题型展开（阅读理解小题 / 完型填空 / 共用选项题 / 选词填空）。
+  check('11 个提取分支都注入 explanation', injectCount, 11);
   check('标签回退截到下一个标签之前',
     /tail = tail\.split\(\/\(\?=\(\?:我的\\s\*答案\|正确\\s\*答案\|参考\\s\*答案\|本题得分\|得分\|分值\|知识点\|难易度\)/.test(src), true);
   check('难易度/知识点 不当作解析',

@@ -104,27 +104,45 @@ setTimeout(() => {
         answer: ((c.querySelector('.xxt-editor-answer') || {}).value || '').trim(),
         opts: Array.from(c.querySelectorAll('.xxt-editor-option')).map(r =>
           ((r.querySelector('.xxt-editor-letter') || {}).textContent || '').replace('.', '').trim()
-            + ((r.querySelector('textarea') || {}).value || '').trim())
+            + ((r.querySelector('textarea') || {}).value || '').trim()),
+        // 复合题：整块只渲染一张卡片，小题在 .xxt-editor-subs 里逐行展示。
+        subs: Array.from(c.querySelectorAll('.xxt-editor-sub')).map(row => {
+          const text = row.textContent || '';
+          const [body, ...rest] = text.split('\uFF5C');
+          const labelMatch = body.match(/^\s*(\(\d+\))/);
+          const label = labelMatch ? labelMatch[1] : '';
+          const stemText = label ? body.slice(label.length).trim() : body.trim();
+          const answerPart = rest.join('｜');
+          const answer = (answerPart.match(/答案：(\S+)\s*$/) || [])[1] || '';
+          return { label, stem: stemText, answer };
+        })
       }));
+
+      const flattened = got.flatMap(c => c.subs);
 
       const expectedAnswers = live.blocks.flatMap(b =>
         b.correct.map(c => c.replace(/[()（）]/g, '').replace(/^\d+/, '')));
       const expectedStems = live.blocks.flatMap(b =>
         b.subs.map(s => s.replace(/^\(\d+\)\s*/, '').replace(/^【[^】]+】\s*/, '').trim()));
 
-      check('小题总数 20（4 块 × 5 小题）', got.length, 20);
+      // 官方口径：4 块配比各算 1 题，不再拆成 20 道题。
+      check('整块只算 1 题（4 块 = 4 张卡片）', got.length, 4);
       check('全部归待归类', got.every(c => c.type === '不确定'), true);
-      check('逐小题题干与页面一致', got.map(c => c.stem), expectedStems);
-      check('逐小题正确答案与页面一致', got.map(c => c.answer), expectedAnswers);
-      check('每小题带 5 个共用选项', got.every(c => c.opts.length === 5), true);
-      check('题干无 (n) 前缀', got.every(c => !/^[（(]\d+[)）]/.test(c.stem)), true);
-      check('题干无【单选题】标签', got.every(c => !/【单选题】/.test(c.stem)), true);
+      check('块内小题总数 20（4 块 × 5 小题）', flattened.length, 20);
+      check('每块 5 个小题', got.every(c => c.subs.length === 5), true);
+      check('逐小题题干与页面一致', flattened.map(c => c.stem), expectedStems);
+      check('逐小题正确答案与页面一致', flattened.map(c => c.answer), expectedAnswers);
+      check('小题标签 (1)~(5)', flattened.slice(0, 5).map(c => c.label),
+        ['(1)', '(2)', '(3)', '(4)', '(5)']);
+      check('每块带 5 个共用选项', got.every(c => c.opts.length === 5), true);
+      check('小题题干无 (n) 前缀', flattened.every(c => !/^[（(]\d+[)）]/.test(c.stem)), true);
+      check('小题题干无【单选题】标签', flattened.every(c => !/【单选题】/.test(c.stem)), true);
 
       const wrongCount = Number((status.match(/含\s*(\d+)\s*道错题/) || [])[1] || 0);
       check('配比块不产生错题（半对/全对均不算错）', wrongCount, 0);
 
       console.log('\n--- 小题明细 ---');
-      got.forEach((c, i) => console.log(`[${i + 1}] ${c.stem.slice(0, 40)}  ans=${c.answer}  opts=${c.opts.length}`));
+      flattened.forEach((c, i) => console.log(`[${i + 1}] ${c.label} ${c.stem.slice(0, 40)}  ans=${c.answer}`));
 
       dom.window.close();
       console.log(bad ? `\n${bad} 项失败` : '\n全部通过');

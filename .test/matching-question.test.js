@@ -92,35 +92,46 @@ setTimeout(() => {
       const matching = r.cards.filter(c => c.type === '不确定');
       const singles = r.cards.filter(c => c.type === '单选');
 
-      // ===== 1. 题量：2 块配比 × 5 小题 = 10，加 2 道单选 = 12 =====
-      check('配比题按小题展开（2 块 × 5 小题 = 10）', matching.length, 10);
+      // ===== 1. 题量：2 块配比各算 1 题（官方口径） + 2 道单选 = 4 题 =====
+      // 旧实现把 5 个小题拆成 5 道题（总题量 12），用户反馈题量与学习通官方不一致。
+      // 现在整块配比算 1 题，小题放在 card 的 .xxt-editor-subs 里展示。
+      check('配比题整块算 1 题（2 块）', matching.length, 2);
       check('普通单选不受影响', singles.length, 2);
-      check('总题量 12', r.cards.length, 12);
+      check('总题量 4', r.cards.length, 4);
 
       // ===== 2. 不再误归单选 =====
       check('配比题不再被误归单选', singles.every(c => !/配比/.test(c.stem)), true);
 
-      // ===== 3. 共用备选答案成为每小题的选项 =====
-      check('第 1 小题带 5 个共用选项', matching[0] ? matching[0].options.length : 0, 5);
+      // ===== 3. 共用备选答案成为整题选项（小题也带同一组）=====
+      check('第 1 题带 5 个共用选项', matching[0] ? matching[0].options.length : 0, 5);
       check('共用选项字母为 A-E', matching[0] ? matching[0].options.map(o => o.letter).join('') : '', 'ABCDE');
       check('共用选项内容正确', matching[0] ? matching[0].options[0].text : '', '地西泮');
-      check('第 2 块共用选项不同', matching[5] ? matching[5].options[0].text : '', '阿司匹林');
+      check('第 2 块共用选项不同', matching[1] ? matching[1].options[0].text : '', '阿司匹林');
 
-      // ===== 4. 小题题干剥掉题号与【单选题】标签 =====
-      check('小题题干已剥掉 (1) 前缀', matching[0] ? matching[0].stem : '', '分子中含有苯并二氮䓬母核的是');
-      check('小题题干已剥掉【单选题】标签', matching[0] ? /【单选题】/.test(matching[0].stem) : true, false);
-      check('第 5 小题题干正确', matching[4] ? matching[4].stem : '', '分子中含有哌啶环，具酸碱两性的是');
+      // ===== 4. 小题：整块 1 题，小题在 .xxt-editor-subs 里逐个列出 =====
+      const subTexts = index => {
+        const card = w.document.querySelectorAll('.xxt-editor-card')[index];
+        const block = card && card.querySelector('.xxt-editor-subs');
+        return block ? Array.from(block.querySelectorAll('.xxt-editor-sub')).map(r => r.textContent) : [];
+      };
+      const firstSubs = subTexts(0);
+      check('第 1 块有 5 个小题', firstSubs.length, 5);
+      check('小题头部标明题型与数量',
+        (w.document.querySelectorAll('.xxt-editor-card')[0].querySelector('.xxt-editor-subs-head') || {}).textContent,
+        '配比选择题 · 共 5 个小题');
+      check('第 1 小题题干正确', /分子中含有苯并二氮䓬母核的是/.test(firstSubs[0] || ''), true);
+      check('第 5 小题题干正确', /分子中含有哌啶环，具酸碱两性的是/.test(firstSubs[4] || ''), true);
+      check('小题题干不带【单选题】标签', firstSubs.every(t => !/【单选题】/.test(t)), true);
+      check('第 1 块逐小题答案 ABCDE',
+        firstSubs.map(t => (t.match(/答案：(\S+)\s*$/) || [])[1] || '').join(''), 'ABCDE');
 
-      // ===== 5. 逐小题答案（我的答案 (1)A (2)C (3)B (4)D (5)E；正确 (1)A (2)B (3)C (4)D (5)E）=====
-      check('第 1 块逐小题正确答案', matching.slice(0, 5).map(c => c.answer).join(''), 'ABCDE');
-
-      // ===== 6. 半对（marking_bandui）不算错题 =====
+      // ===== 5. 半对（marking_bandui）不算错题 =====
       // fixture 里配比块 1 是 marking_bandui、块 2 是 marking_dui；
       // 单选块有 1 道 marking_cuo。
       const wrongCount = Number((r.statusText.match(/含\s*(\d+)\s*道错题/) || [])[1] || 0);
       check('半对块不计入错题（仅单选的 marking_cuo 算 1 道）', wrongCount, 1);
 
-      // ===== 7. 回归：单选题干与答案正常 =====
+      // ===== 6. 回归：单选题干与答案正常 =====
       check('单选题干正确', singles[0] ? singles[0].stem : '', '新斯的明的作用机制是');
       check('单选答案正确', singles[0] ? singles[0].answer : '', 'B');
 

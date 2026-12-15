@@ -142,16 +142,18 @@ setTimeout(() => {
     check('大题标题按实际出现顺序编号', headers,
       { '单选': '一、单项选择题', '不确定': '二、待归类题', '判断': '三、判断题' });
 
-    // 3. 配比小题带共用选项
+    // 3. 配比题整块算 1 题（官方口径）：4 块 = 4 道，小题在 subQuestions 里
     const unsure = data.results['不确定'] || [];
-    check('配比小题 20 道', unsure.length, 20);
-    check('每道配比小题带 5 个共用选项',
+    check('配比题 4 道（每块 1 题）', unsure.length, 4);
+    check('每块 5 个小题', unsure.every(q => Array.isArray(q.subQuestions) && q.subQuestions.length === 5), true);
+    check('每道配比题带 5 个共用选项',
       unsure.every(q => Array.isArray(q.options) && q.options.length === 5), true);
     check('共用选项内容正确（第 1 块 A=肾上腺素）',
       unsure[0] && unsure[0].options[0] && unsure[0].options[0].text, '肾上腺素');
 
     // 4. 答案取页面正确答案，不是我的答案（第 2 块 (2)：我的 C，正确 B）
-    const q2 = unsure.find(q => /丙二酰脲/.test(q.stem || ''));
+    const subList2 = unsure.flatMap(q => q.subQuestions || []);
+    const q2 = subList2.find(s => /丙二酰脲/.test(s.stem || ''));
     console.log('  第(2)小题: myAnswer=' + JSON.stringify(q2 && q2.myAnswer)
       + ' correctAnswer=' + JSON.stringify(q2 && q2.correctAnswer));
     check('配比小题答案取页面正确答案 B（不是我的答案 C）', q2 && q2.correctAnswer, 'B');
@@ -159,10 +161,13 @@ setTimeout(() => {
     // 5. TXT 导出
     const txt = fn.formatOutput(data.results, data.typeOrder, true, false);
     check('TXT 导出含共用选项 A. 肾上腺素', /A\.\s*肾上腺素/.test(txt), true);
+    // 待归类槽共 4 道整题（配比）
     check('TXT 大题标题为 一/二/三 连续编号',
-      ['一. 单选题（共2题）', '二. 待归类题（共20题）', '三. 判断题（共1题）'].every(h => txt.includes(h)), true);
+      ['一. 单选题（共2题）', '二. 待归类题（共4题）', '三. 判断题（共1题）'].every(h => txt.includes(h)), true);
     check('TXT 配比小题答案行是 B（正确答案）',
-      /丙二酰脲[\s\S]{0,120}答案：B/.test(txt), true);
+      /丙二酰脲[\s\S]{0,160}答案：B/.test(txt), true);
+    check('TXT 配比整题只编一个题号，小题用 (n) 标签',
+      /\(1\)\s/.test(txt) && /\(5\)\s/.test(txt), true);
 
     // 6. MD 导出
     const md = fn.formatOutputMD(data.results, data.typeOrder, true, false);

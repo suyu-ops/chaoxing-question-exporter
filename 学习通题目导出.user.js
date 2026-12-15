@@ -1,10 +1,10 @@
 // ==UserScript==
-// @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
+// @name         学习通全题型一键提取导出（AI 一键补全答案和解析）
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.14
+// @version      1.11.15
 // @run-at       document-start
-// @description  一键提取学习通作业题目，支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
+// @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
 // @icon         http://pan-yz.chaoxing.com/favicon.ico
 // @match        *://*.chaoxing.com/*
@@ -4299,6 +4299,7 @@ Typr["U"] = {
 #xxt-preview-modal .xxt-preview-question { margin:0 0 16px; padding-bottom:12px; border-bottom:1px dashed #e5e7eb; break-inside:avoid; }
 #xxt-preview-modal .xxt-preview-stem { font-size:14px; }
 #xxt-preview-modal .xxt-preview-option { padding-left:24px; }
+#xxt-preview-modal .xxt-preview-substem { margin-top:6px; padding-left:12px; font-size:14px; }
 #xxt-preview-modal .xxt-preview-answer { margin-top:5px; padding:6px 9px; color:#047857; background:#ecfdf5; border-radius:7px; font-size:12px; }
 #xxt-preview-modal .xxt-preview-wrong { margin-left:7px; padding:2px 6px; color:#b91c1c; background:#fee2e2; border-radius:5px; font-size:11px; font-weight:700; }
 #xxt-preview-modal .xxt-preview-wrong-block { margin-top:18px; padding-top:12px; border-top:1px solid #9ca3af; }
@@ -4502,6 +4503,17 @@ Typr["U"] = {
 
 /* 选项：方形字母块 + 单行输入（textarea 自动增高） */
 #xxt-editor-modal .xxt-editor-options { display: flex; flex-direction: column; gap: 6px; }
+#xxt-editor-modal .xxt-editor-subs {
+  margin-top: 2px; padding: 8px 10px; border: 1px dashed #c4b5fd;
+  border-radius: 10px; background: rgba(245,243,255,.6);
+}
+#xxt-editor-modal .xxt-editor-subs-head {
+  margin-bottom: 4px; color: #6d28d9; font-size: 11.5px; font-weight: 800;
+}
+#xxt-editor-modal .xxt-editor-sub {
+  margin-top: 3px; color: #334155; font-size: 12px; line-height: 1.6;
+  word-break: break-word;
+}
 #xxt-editor-modal .xxt-editor-options:has(.xxt-editor-option)::before {
   content: '选项设置'; display: block; margin-bottom: 1px;
   color: #475569; font-size: 11.5px; font-weight: 700;
@@ -7322,12 +7334,16 @@ Typr["U"] = {
     { test: /配比选择|配比题|配伍|连线|匹配题|matching/i, type: QUESTION_BANK_UNSURE },
     // 排序题
     { test: /排序题|排序|ordering/i, type: QUESTION_BANK_UNSURE },
-    // 程序设计/编程题
-    { test: /程序设计|编程题|编程|programming|coding/i, type: QUESTION_BANK_UNSURE },
-    // 完形填空：形式上是填空，但带选项，答案不是纯文本
-    { test: /完形填空|完型填空|cloze/i, type: QUESTION_BANK_UNSURE },
-    // 文件上传/语音/阅读理解：无法从页面可靠还原
-    { test: /文件上传|上传题|语音题|听力|阅读理解|reading\s*comprehension/i, type: QUESTION_BANK_UNSURE },
+    // 程序设计/编程题。学习通作答页的 typename 就叫「程序题」，
+    // 旧规则只认「编程」不认裸「程序」，导致标签源识别失败后回退到
+    // 上一个分区的标题（实测「程序题」被判成判断题）。
+    { test: /程序设计|编程题|编程|程序题|programming|coding/i, type: QUESTION_BANK_UNSURE },
+    // 完形填空/选词填空：形式上是填空，但带选项，答案不是纯文本
+    { test: /完形填空|完型填空|选词填空|cloze/i, type: QUESTION_BANK_UNSURE },
+    // 文件上传/语音/听力/阅读理解/资料题/写作题/口语题/共用选项题：
+    // 无法从页面可靠还原成单一题，全部进待归类。
+    // 「共用选项题」必须排在单选之前，否则会被宽泛的「选项」类词误吞。
+    { test: /文件上传|上传题|语音题|听力|阅读理解|reading\s*comprehension|资料题|写作题|口语题|共用选项题/i, type: QUESTION_BANK_UNSURE },
     // 多选题的各种写法
     { test: /多项选择|多选|不定项|multiple[\s_-]*choice|checkbox/i, type: '多选' },
     // 判断题的各种写法
@@ -7364,9 +7380,14 @@ Typr["U"] = {
 
   // 题型词表（供括号包裹标签匹配用）。顺序不重要，detectTypeFromText 内部
   // 仍按 TYPE_RULES 的「具体优先」顺序判定。
-  const XXT_TYPE_LABEL_WORDS = '单项选择|多项选择|不定项选择|配比选择|配比题|配伍题|连线题|匹配题|排序题|程序设计题|编程题|完形填空题|完型填空题|文件上传题|上传题|语音题|听力题|阅读理解|单选题|多选题|判断题|填空题|简答题|问答题|论述题|名词解释题|案例分析题|计算题|选择题|单选|多选|判断|填空|简答|问答|论述|名词解释|案例分析|计算';
+  const XXT_TYPE_LABEL_WORDS = '单项选择|多项选择|不定项选择|配比选择|配比题|配伍题|连线题|匹配题|排序题|程序设计题|编程题|程序题|完形填空题|完型填空题|完形填空|完型填空|选词填空|文件上传题|上传题|语音题|听力题|阅读理解|共用选项题|资料题|写作题|口语题|单选题|多选题|判断题|填空题|简答题|问答题|论述题|名词解释题|名词解释|案例分析题|案例分析|计算题|选择题|单选|多选|判断|填空|简答|问答|论述|计算';
   // 括号包裹的题型标签：【单选题】 / (判断题) / （配比选择题）
-  const XXT_TYPE_LABEL_BRACKET_RE = new RegExp('[［\\[【(（]\\s*(?:' + XXT_TYPE_LABEL_WORDS + ')\\s*题?\\s*[］\\]）】)]');
+  // 考试整卷预览页的标签带分数：「(单选题, 5.0 分)」「(阅读理解, 35.0 分)」，
+  // 旧正则只允许「题?」就结束，这类标签全部匹配不上 → 整页题型识别失败。
+  // 分数部分允许「, 5.0 分」「,5分」「［5分］」等写法。
+  const XXT_TYPE_LABEL_BRACKET_RE = new RegExp(
+    '[［\\[【(（]\\s*(?:' + XXT_TYPE_LABEL_WORDS + ')\\s*题?\\s*(?:[,，]\\s*\\d+(?:\\.\\d+)?\\s*分)?\\s*[］\\]）】)]'
+  );
 
   // 题干/整题正文里只认括号包裹的题型标签，不做包含匹配。
   // 「1. (单选题) 关于静电场…」能识别，「下列说法正确的是」不会误判成单选。
@@ -7406,6 +7427,12 @@ Typr["U"] = {
 
     const attrText = questionAttributeText(question);
     if (detectTypeFromText(attrText)) return attrText;
+
+    // 考试系列页面把题型放在隐藏 input 里：name="typeName<qid>" value="阅读理解"。
+    // 这是最精确的来源（带分数的括号标签只能给出粗粒度结果）。
+    const typeInput = question.querySelector('input[name^="typeName"]');
+    const typeInputText = typeInput ? (typeInput.value || typeInput.getAttribute('value') || '') : '';
+    if (typeInputText && detectTypeFromText(typeInputText)) return typeInputText;
 
     const typeSelectors = [
       '.newZy_TItle', '.questionType', '.question_type', '.typeName',
@@ -7972,8 +7999,11 @@ Typr["U"] = {
       }
       if (!strippedType) {
         const before = part.text;
-        // 剥离已知题型标签（支持圆括号、方头括号、半角括号），避免误伤选项字母
-        part.text = part.text.replace(/^\s*[［\[（【(](单选题|多选题|填空题|判断题|简答题|论述题|问答题|选择题|配比选择题|配伍题|连线题|匹配题|排序题|程序设计题|编程题|完形填空题|名词解释题|案例分析题|计算题)[［\]）】)]\s*/, '');
+        // 剥离已知题型标签（支持圆括号、方头括号、半角括号），避免误伤选项字母。
+        // 考试整卷预览页的标签带分数：「(单选题, 5.0 分)」，且 h3.mark_name 里还跟着
+        // 「标记」按钮文字，不剥掉的话题干会变成「(单选题, 5.0 分) 标记 下列哪种…」。
+        // 分数尾巴必须允许缺省，老页面没有分数、写法完全一样。
+        part.text = part.text.replace(/^\s*[［\[（【(](?:单选题|多选题|填空题|判断题|简答题|论述题|问答题|选择题|配比选择题|配伍题|连线题|匹配题|排序题|程序设计题|编程题|程序题|完形填空题|完型填空题|完型填空|选词填空|阅读理解|共用选项题|资料题|写作题|口语题|听力题|语音题|文件上传题|上传题|名词解释题|案例分析题|计算题)\s*题?\s*(?:[,，]?\s*\d+(?:\.\d+)?\s*分)?\s*[］\]）】)]\s*(?:标记)?\s*/, '');
         if (part.text !== before || part.text.trim()) strippedType = true;
       }
     }
@@ -8288,6 +8318,17 @@ Typr["U"] = {
       q.correctAnswerSource = 'page-matching';
       q.correctAnswerContent = [{ type: 'text', text: q.correctAnswer }];
     }
+    // 复合题（阅读理解/完型填空/共用选项题/配比选择题）的答案是接在小题上的，
+    // 整题本身没有单一的“我的答案/正确答案”。
+    // 旧逻辑会把空答案写成「（未找到答案）」看上去像丢了答案，
+    // 同时也不应该把整题的 myAnswer 当成正确答案。
+    if (Array.isArray(q.subQuestions) && q.subQuestions.length) {
+      q.correctAnswerSource = q.correctAnswerSource || 'composite';
+      if (!q.correctAnswer) {
+        q.correctAnswer = '';
+        q.correctAnswerContent = [];
+      }
+    }
     return q;
   }
 
@@ -8319,6 +8360,21 @@ Typr["U"] = {
       total += questions.length;
       for (const q of questions) {
         rebuildDerivedQuestionFields(q);
+        // 复合题（阅读理解/完型填空/共用选项题/配比选择题）：
+        // 答案与判错都接在小题上，整题本身没有单一答案。
+        // 旧逻辑拿整题的 myAnswer/correctAnswer 判 hasMyAnswer/hasCorrectAnswer，
+        // 对复合题永远是 false，面板会误报「未作答/无答案」。
+        if (Array.isArray(q.subQuestions) && q.subQuestions.length) {
+          q.subQuestions.forEach(sub => {
+            if (sub.myAnswer) hasMyAnswer = true;
+            if (hasRichContent(answerContent(sub))) hasCorrectAnswer = true;
+            sub.isWrong = isDataAnswerWrong(sub, sub.subType || qtype);
+          });
+          q.isWrong = q.subQuestions.some(sub => sub.isWrong);
+          if (q.judgeState === 'right' || q.judgeState === 'partial') q.isWrong = false;
+          if (q.isWrong) wrongCount++;
+          continue;
+        }
         if (q.myAnswer) hasMyAnswer = true;
         if (hasRichContent(answerContent(q))) hasCorrectAnswer = true;
         q.isWrong = isDataAnswerWrong(q, qtype);
@@ -8448,7 +8504,12 @@ Typr["U"] = {
   function isMatchingQuestion(qLi) {
     if (!qLi || !qLi.querySelector) return false;
     if (qLi.querySelector('.B_stem .order_answer, .order_answer')) return true;
-    return !!qLi.querySelector('dl.mark_sort');
+    // 不能单凭 dl.mark_sort 判配比题：dl.mark_sort 是整个阅卷页通用的
+    // 「我的答案：」容器，选词填空（.fillBlanksChoose）等题型也用它，
+    // 误判后 extractMatchingSubQuestions 找不到 .order_answer → 整题被静默丢弃
+    // （实测第 24 题选词填空就是这样消失的，24 题只导出 23 题）。
+    // 真正的配比题答案节点是 dl.mark_sort 里的 p.B_daan。
+    return !!qLi.querySelector('dl.mark_sort p.B_daan, p.B_daan');
   }
 
   // 共用备选答案（A. 地西泮 …）。直接复用 li 解析，保留富文本图片。
@@ -8885,7 +8946,19 @@ Typr["U"] = {
     const options = (question.options || []).map(option =>
       `${normalize(option && option.letter)}:${normalize(option && (option.text || richContentIdentity(option.content || [])))}`
     ).join('|');
-    return `${type}|${stem}|${options}`;
+    // 复合题（阅读理解/完型填空/共用选项题/配比选择题）还要带上小题，
+    // 否则两道共用题干相同、小题不同的题（或选项都为共用备选答案的题）
+    // 会被判成重复而去重掉。
+    const subIdentity = compositeHasSubs(question)
+      ? question.subQuestions.map(sub => {
+          const subStem = normalize(sub && (sub.stem || richContentIdentity(sub.stemContent || [])));
+          const subOptions = (sub.options || []).map(option =>
+            `${normalize(option && option.letter)}:${normalize(option && (option.text || richContentIdentity(option.content || [])))}`
+          ).join('|');
+          return `${subStem}#${subOptions}`;
+        }).join('||')
+      : '';
+    return `${type}|${stem}|${options}|${subIdentity}`;
   }
 
   // 读取随堂练习页面中的作答内容（未提交时通常为空）。
@@ -9356,6 +9429,304 @@ Typr["U"] = {
   }
 
   // 随堂练习的题目结构在不同课程中差异较大，统一从题目属性、题干和选项推断。
+  // 作业作答页（/work/dowork）里有四种「一题多小问」的复合题型，它们的 DOM
+  // 结构与普通题完全不同，旧实现把外层当一道题 → 题干只有共用题干、选项被按字母
+  // 去重、小题全丢。实测 62 题里：阅读理解 3 道整块进待归类（应为 9 道小题）、
+  // 完型填空 2 道选项全丢、共用选项题串位到单选、选词填空只剩标签。
+  // 这里按 DOM 结构展开：命中则返回 true（由调用方 return，不再走普通流程）。
+  //
+  //   阅读理解：.readComprehensionQues > .reading_answer × N
+  //              小题题干 .reader_answer_tit，题型 .read_type，选项 .stem_answer .hoverDiv
+  //   完型填空：.clozeTextQues > .filling_answer × 空数
+  //              每空一组 .stem_answer .hoverDiv（选项结构同 .answerBg）
+  //   共用选项题：.bTypeWrap > .stem_answer > .clearfix（共用选项）
+  //              + .B-answer-ct > .B-tit（小题题干）+ .B-answerCon span[data]（字母）
+  //   选词填空：.fillBlanksChoose > .textContent（题干，空位是 .textTarget）
+  //              + .blanksBox span[data-choose-name]（备选词）
+  // 复合题型（阅读理解 / 完型填空 / 共用选项题）的“整题”节点。
+  //
+  // 为什么要把小题装在同一个对象里，而不是 push 成 N 道题：
+  //   学习通官方把这些题算作 1 题（整卷预览页的 `.type_tit` 写的就是
+  //   「六、 阅读理解 （共 2题，55.0 分）」——里面的 7 个小问只算 1 题）。
+  //   旧实现把小题展开成独立题目，导致面板统计的题量比官方多一倍（实测
+  //   官方 24 题变成了 33 题），用户会以为提取漏题/多题。
+  //   现在统一成：一道复合题 = 1 个 question 对象 + subQuestions 数组，
+  //   题量、题号、错题数全部按题目粒度算，小题只在渲染时展开。
+  function buildCompositeQuestion(options) {
+    const opts = options || {};
+    const subQuestions = (opts.subQuestions || []).filter(Boolean);
+    const data = {
+      qnum: opts.qnum || 0,
+      stem: opts.stem || '',
+      stemContent: opts.stemContent || [],
+      options: opts.options || [],
+      correctAnswer: opts.correctAnswer || '',
+      correctAnswerContent: opts.correctAnswerContent || [],
+      myAnswer: opts.myAnswer || '',
+      explanation: opts.explanation || '',
+      isWrong: false,
+      compositeType: opts.compositeType || '',
+      subQuestions
+    };
+    return data;
+  }
+
+  // 一道复合题里有多少个小题（普通题为 0）。
+  // 所有统计、去重、渲染都靠它判断“这是复合题还是一道单题”。
+  function compositeSubCount(q) {
+    return q && Array.isArray(q.subQuestions) ? q.subQuestions.length : 0;
+  }
+
+  // 复合题里是否有任何一个小题被判错。页面已给出整块判题图标时以图标为准。
+  function compositeHasWrong(q) {
+    const subs = (q && q.subQuestions) || [];
+    return subs.some(sub => sub && sub.isWrong);
+  }
+
+  // 复合题的小题一量展平成数组，供需要“逐小题”处理的场景
+  // （导出时把小题拆成可读的逐条文本、错题汇总等）。
+  function flattenCompositeSubs(q) {
+    if (!q || !Array.isArray(q.subQuestions)) return [];
+    return q.subQuestions.map((sub, index) => ({
+      ...sub,
+      index: index + 1,
+      total: q.subQuestions.length
+    }));
+  }
+
+  function expandCompositePracticeQuestion(question, results, helpers) {
+    if (!question || !question.querySelector) return false;
+
+    // ---------- 阅读理解 / 共用选项题（小题展开）----------
+    // 两种页面结构：
+    //   1) 作业作答页/阅卷页：题目里套一层 .readComprehensionQues，小题在它下面
+    //   2) 考试整卷预览页：没有这层包装，.reading_answer 直接挂在 FORM 下
+    // 旧实现只认 .readComprehensionQues，预览页全部复合题都被当普通题：
+    // 题干只剩「(阅读理解, 35.0 分) 标记」、选项 0、小题全丢。
+    const readingRoot = question.querySelector('.readComprehensionQues') || question;
+    // 作业作答页：.readComprehensionQues > .reading_answer
+    // 考试预览页：.questionLi > FORM > .reading_answer（中间没有包装层，
+    //   所以不能只看直接子级，也不能要求 .readComprehensionQues 存在）
+    // 用后代查询 + 过滤掉嵌套在另一个 .reading_answer 里的，两种结构都能命中。
+    const readingSubItems = Array.from(readingRoot.querySelectorAll('.reading_answer'))
+      .filter(el => {
+        const parent = el.parentElement && el.parentElement.closest('.reading_answer');
+        return !parent;
+      });
+    // 预览页的 .reading_answer 可能包着 .stem_answer 也可能包着 .stem_answer2
+    // （填空类小题用后者）；只要小题有题干就展开，不再要求固定层级。
+    if (readingSubItems.length > 0 && readingSubItems.some(el => el.querySelector('.reader_answer_tit'))) {
+      const subItems = readingSubItems;
+      if (!subItems.length) return false;
+      const sharedStemContent = extractReadingSharedStem(question);
+      const outerQnum = extractQuestionNumber(question, question.querySelector('.mark_name') || question);
+      // 小题保留各自题干/选项/答案，但**不再各自 push 成一道题**：
+      // 整道阅读理解按官方口径算 1 题，小题装在 composite 的 subQuestions 里。
+      const subQuestions = [];
+      subItems.forEach(subItem => {
+        const titEl = subItem.querySelector('.reader_answer_tit');
+        if (!titEl) return;
+        const subContent = stripReadingSubPrefix(extractRichContent(titEl));
+        if (!hasRichContent(subContent)) return;
+        // 小题题型取 .read_type 里的标签（如「(单选题)」）——
+        // 绝不能用外层的「(阅读理解)」，那会被归待归类。
+        const typeLabel = subItem.querySelector('.read_type');
+        const subType = typeLabel
+          ? (detectTypeFromLabelText(typeLabel.textContent || '') || QUESTION_BANK_UNSURE)
+          : QUESTION_BANK_UNSURE;
+        const options = Array.from(subItem.querySelectorAll('.stem_answer .hoverDiv'))
+          .map((opt, i) => extractOptionFromAnswerBg(opt, i))
+          .filter(Boolean);
+        options.sort((a, b) => a.letter.localeCompare(b.letter));
+        const correctAnswerContent = extractPracticeCorrectAnswer(subItem);
+        const correctAnswer = richContentToText(correctAnswerContent, () => '').replace(/\s+/g, ' ').trim();
+        const myAnswer = extractPracticeMyAnswer(subItem, subType);
+        const sub = {
+          label: '(' + (subQuestions.length + 1) + ')',
+          stem: formatRichForText(subContent), stemContent: subContent,
+          options, correctAnswer, correctAnswerContent,
+          myAnswer, explanation: extractExplanation(subItem), isWrong: false,
+          subType
+        };
+        applyQuestionScoreInfo(sub, subItem, titEl);
+        sub.isWrong = isDataAnswerWrong(sub, subType);
+        subQuestions.push(sub);
+      });
+      if (!subQuestions.length) return false;
+      const data = buildCompositeQuestion({
+        qnum: outerQnum,
+        // 整题题干就是共用题干（阅读理解的主干），小题题干在 subQuestions 里。
+        stemContent: sharedStemContent && hasRichContent(sharedStemContent) ? sharedStemContent : [],
+        compositeType: '阅读理解',
+        subQuestions
+      });
+      if (!hasRichContent(data.stemContent)) {
+        data.stem = formatRichForText(subQuestions[0].stemContent || []);
+      } else {
+        data.stem = formatRichForText(data.stemContent);
+      }
+      // 整道题只要有小题答错就算错题；错题数按「小题条数」累计，
+      // 否则错题汇总里会少算。
+      const wrongSubs = subQuestions.filter(s => s.isWrong).length;
+      data.isWrong = wrongSubs > 0;
+      for (let i = 0; i < wrongSubs; i++) helpers.addWrong();
+      subQuestions.forEach(s => {
+        helpers.noteMyAnswer(s.myAnswer);
+        if (hasRichContent(answerContent(s))) helpers.noteCorrectAnswer();
+      });
+      helpers.pushType(QUESTION_BANK_UNSURE);
+      results[QUESTION_BANK_UNSURE].push(data);
+      return true;
+    }
+
+    // ---------- 完型填空 ----------
+    const clozeRoot = question.querySelector('.clozeTextQues');
+    if (clozeRoot) {
+      const blanks = Array.from(clozeRoot.children || []).filter(el => el.classList && el.classList.contains('filling_answer'));
+      if (!blanks.length) return false;
+      const passageEl = question.querySelector('.mark_name');
+      const passageContent = passageEl ? stripQuestionPrefix(extractRichContent(passageEl)) : null;
+      const outerQnum = extractQuestionNumber(question, passageEl || question);
+      const subQuestions = [];
+      blanks.forEach((blank, blankIndex) => {
+        const options = Array.from(blank.querySelectorAll('.stem_answer .hoverDiv'))
+          .map((opt, i) => extractOptionFromAnswerBg(opt, i))
+          .filter(Boolean);
+        options.sort((a, b) => a.letter.localeCompare(b.letter));
+        const numEl = blank.querySelector('.filling_num');
+        const blankLabel = (numEl && numEl.textContent || `(${blankIndex + 1})`).trim();
+        const subType = options.length >= 2 ? '单选' : QUESTION_BANK_UNSURE;
+        const myAnswer = extractPracticeMyAnswer(blank, subType);
+        // 每个空是整道完型填空里的一个小题（带 1~4 个选项），
+        // 整道完型算官方口径的 1 题。
+        const sub = {
+          label: blankLabel,
+          stem: '',
+          stemContent: [],
+          options,
+          correctAnswer: '', correctAnswerContent: [],
+          myAnswer, explanation: extractExplanation(blank), isWrong: false,
+          subType
+        };
+        applyQuestionScoreInfo(sub, blank, numEl || blank);
+        sub.isWrong = isDataAnswerWrong(sub, subType);
+        subQuestions.push(sub);
+      });
+      if (!subQuestions.length) return false;
+      if (!passageContent || !hasRichContent(passageContent)) return false;
+      const data = buildCompositeQuestion({
+        qnum: outerQnum,
+        stemContent: passageContent,
+        compositeType: '完型填空',
+        subQuestions
+      });
+      data.stem = formatRichForText(passageContent);
+      const wrongSubs = subQuestions.filter(s => s.isWrong).length;
+      data.isWrong = wrongSubs > 0;
+      for (let i = 0; i < wrongSubs; i++) helpers.addWrong();
+      subQuestions.forEach(s => helpers.noteMyAnswer(s.myAnswer));
+      helpers.pushType('单选');
+      results['单选'].push(data);
+      return true;
+    }
+
+    // ---------- 共用选项题 ----------
+    const sharedWrap = question.querySelector('.bTypeWrap');
+    if (sharedWrap) {
+      const sharedOptions = Array.from(sharedWrap.querySelectorAll(':scope > .stem_answer > .clearfix, .stem_answer > .clearfix'))
+        .map((row, i) => {
+          const letterEl = row.querySelector('.fl');
+          const textEl = row.querySelector('.p_wid805') || row.querySelector('.fr') || row;
+          const raw = ((letterEl && letterEl.textContent) || '').trim();
+          const match = raw.match(/^([A-H])/i);
+          const letter = match ? match[1].toUpperCase() : String.fromCharCode(65 + i);
+          const content = extractRichContent(textEl);
+          const text = richTextOnly(content);
+          if (!text && !hasRichContent(content)) return null;
+          return { letter, text, content };
+        })
+        .filter(Boolean);
+      if (!sharedOptions.length) return false;
+      const subItems = Array.from(sharedWrap.children || []).filter(el => el.classList && el.classList.contains('B-answer-ct'));
+      if (!subItems.length) return false;
+      const outerQnum = extractQuestionNumber(question, question.querySelector('.mark_name') || question);
+      const subQuestions = [];
+      subItems.forEach((subItem, subIndex) => {
+        const titEl = subItem.querySelector('.B-tit');
+        if (!titEl) return;
+        const subContent = stripReadingSubPrefix(extractRichContent(titEl));
+        if (!hasRichContent(subContent)) return;
+        const sub = {
+          label: '(' + (subIndex + 1) + ')',
+          stem: formatRichForText(subContent), stemContent: subContent,
+          options: sharedOptions.map(option => ({ ...option })),
+          correctAnswer: '', correctAnswerContent: [],
+          myAnswer: '', explanation: extractExplanation(subItem), isWrong: false,
+          subType: QUESTION_BANK_UNSURE
+        };
+        applyQuestionScoreInfo(sub, subItem, titEl);
+        sub.isWrong = isDataAnswerWrong(sub, QUESTION_BANK_UNSURE);
+        subQuestions.push(sub);
+      });
+      if (!subQuestions.length) return false;
+      // 整道共用选项题（官方 1 题）归待归类，共用选项存在整题选项里。
+      const data = buildCompositeQuestion({
+        qnum: outerQnum,
+        stemContent: [],
+        compositeType: '共用选项题',
+        options: sharedOptions.map(option => ({ ...option })),
+        subQuestions
+      });
+      data.stem = '';
+      data.isWrong = subQuestions.some(s => s.isWrong);
+      if (data.isWrong) helpers.addWrong();
+      helpers.pushType(QUESTION_BANK_UNSURE);
+      results[QUESTION_BANK_UNSURE].push(data);
+      return true;
+    }
+
+    // ---------- 选词填空 ----------
+    const wordBankRoot = question.querySelector('.fillBlanksChoose');
+    if (wordBankRoot) {
+      const stemEl2 = wordBankRoot.querySelector('.textContent');
+      if (!stemEl2) return false;
+      const blanks = Array.from(stemEl2.querySelectorAll('.textTarget'));
+      const stemContent = stripQuestionPrefix(extractRichContent(stemEl2));
+      if (!hasRichContent(stemContent)) return false;
+      // 备选词带 data-choose-name（A–H），直接当作选项；
+      // 没有这个属性时按顺序补字母。
+      const options = Array.from(wordBankRoot.querySelectorAll('.blanksBox span'))
+        .map((span, i) => {
+          const raw = (span.getAttribute('data-choose-name') || '').trim();
+          const match = raw.match(/^([A-H])$/i);
+          const letter = match ? match[1].toUpperCase() : String.fromCharCode(65 + i);
+          const content = extractRichContent(span);
+          const text = richTextOnly(content);
+          if (!text && !hasRichContent(content)) return null;
+          return { letter, text, content };
+        })
+        .filter(Boolean);
+      const subType = QUESTION_BANK_UNSURE;
+      if (!results[subType]) return false;
+      const data = {
+        qnum: extractQuestionNumber(question, question.querySelector('.mark_name') || question),
+        stem: formatRichForText(stemContent), stemContent,
+        options, correctAnswer: '', correctAnswerContent: [],
+        myAnswer: '', explanation: extractExplanation(question), isWrong: false,
+        blankCount: blanks.length
+      };
+      applyQuestionScoreInfo(data, question, stemEl2);
+      const wrong = isDataAnswerWrong(data, subType);
+      data.isWrong = wrong;
+      if (wrong) helpers.addWrong();
+      helpers.pushType(subType);
+      results[subType].push(data);
+      return true;
+    }
+
+    return false;
+  }
+
   function extractFromPracticeRoot(root) {
     const quizResult = extractFromQuizPracticeRoot(root);
     if (quizResult) return quizResult;
@@ -9386,6 +9757,17 @@ Typr["U"] = {
     let hasCorrectAnswer = false;
 
     questions.forEach(({ question, stemEl, type }) => {
+      // 复合题型（阅读理解/完型填空/共用选项题/选词填空）必须优先，
+      // 它们的题干、选项、小题结构与普通题完全不同。
+      if (expandCompositePracticeQuestion(question, results, {
+        addWrong: () => { wrongCount++; },
+        noteMyAnswer: value => { if (value) hasMyAnswer = true; },
+        noteCorrectAnswer: () => { hasCorrectAnswer = true; },
+        pushType: itemType => { if (!typeOrder.includes(itemType)) typeOrder.push(itemType); }
+      })) {
+        return;
+      }
+
       const stemContent = stripQuestionPrefix(extractRichContent(stemEl));
       if (!hasRichContent(stemContent)) return;
       const stem = formatRichForText(stemContent);
@@ -9568,6 +9950,20 @@ Typr["U"] = {
       const titleDiv = qDiv.querySelector('.Zy_TItle');
       if (!titleDiv) return;
 
+      // 复合题型（阅读理解 / 共用选项题等一题多小问）必须先展开，整题
+      // 展开成多道小题。必须放在 titleDiv 检查之后：考试整卷预览页的
+      // `#fanyaMarking` 自己是 `<div class="FullfanyaMarking TiMu">`，会被
+      // 当成一个 qDiv（实际是全页容器，没有 .Zy_TItle），提前展开会把整页
+      // 的 .reading_answer 全归到第一题上。
+      if (expandCompositePracticeQuestion(qDiv, results, {
+        addWrong: () => { wrongCount++; },
+        noteMyAnswer: value => { if (value) hasAnyMyAnswer = true; },
+        noteCorrectAnswer: () => { hasCorrectAnswer = true; },
+        pushType: itemType => { if (!typeOrder.includes(itemType)) typeOrder.push(itemType); }
+      })) {
+        return;
+      }
+
       const numEl = titleDiv.querySelector('i.fl');
       const qnum = numEl ? parseInt(numEl.textContent.trim(), 10) || 0 : 0;
 
@@ -9645,6 +10041,595 @@ Typr["U"] = {
     return { results, typeOrder, wrongCount, hasMyAnswer: hasAnyMyAnswer, hasCorrectAnswer };
   }
 
+  // ==================== 考试作答中 / 自测区：后台拉全卷 ====================
+  // 自测区（selftestMode=1）与考试作答页共用同一个后端页面：
+  //   /exam-ans/exam/test/reVersionTestStartNew
+  // 这类页面每页只渲染 1 道题，且「整卷预览」按钮（a.completeBtn）被 CSS 压成
+  // 0×0，用户点不到；自测的答案还要逐题点「显示答案」才出现。
+  // 旧实现在这里只能提取到当前这 1 道题。
+  //
+  // 实测（80 题自测卷）：
+  //   接口 A  GET /exam-ans/mooc2/exam/preview  —— 1 个请求拿全卷题干/选项/题型/题号，无答案
+  //   接口 B  GET /exam-ans/exam/test/reVersionTestStartNew?answeredView=1&start=N
+  //          —— 每页 1 题，.eye_over 里直接带「我的答案 / 正确答案 / 答案解析 / 难易度」
+  // 两个接口都只需要页面隐藏域里现成的 enc 等参数，全程纯 GET，不调 submitForm，
+  // 不写任何作答记录；未交卷也能拿到答案（接口 B 不校验交卷状态）。
+  //
+  // 参数缺一即废（逐个删掉实测）：enc / examRelationAnswerId / remainTimeParam /
+  // relationAnswerLastUpdateTime 缺任一个 → 返回 1.1KB「提示」页 0 题；
+  // 缺 newMooc → 200KB 但 0 题。
+  const XXT_EXAM_FETCH_CONCURRENCY = 6;
+  const XXT_EXAM_MAX_QUESTIONS = 500;
+
+  // 读取作答页隐藏域里的试卷参数。缺关键项即视为「不是作答页」。
+  function readExamAnsweringParams(root) {
+    if (!root || !root.querySelector) return null;
+    const read = id => {
+      const el = root.querySelector('#' + id);
+      if (!el) return '';
+      return String(el.value || el.getAttribute('value') || '').trim();
+    };
+    const courseId = read('courseId');
+    const classId = read('classId');
+    const testPaperId = read('testPaperId');
+    const testUserRelationId = read('testUserRelationId');
+    const enc = read('enc');
+    if (!courseId || !classId || !testPaperId || !testUserRelationId || !enc) return null;
+    return {
+      courseId, classId, testPaperId, testUserRelationId, enc,
+      encRemainTime: read('encRemainTime'),
+      encLastUpdateTime: read('encLastUpdateTime'),
+      cpi: read('cpi'),
+      openc: read('openc'),
+      examsystem: read('examsystem') || '0',
+      qbanksystem: read('qbanksystem') || '0',
+      qbankbackurl: read('qbankbackurl'),
+      selftest: read('selftestMode') === '1'
+    };
+  }
+
+  // 作答页与接口同域同前缀（https://mooc1.chaoxing.com/exam-ans）。
+  function resolveExamApiBase(root) {
+    let href = '';
+    try {
+      href = (root && root.ownerDocument && root.ownerDocument.location && root.ownerDocument.location.href) || '';
+    } catch (e) { href = ''; }
+    if (!href) { try { href = location.href; } catch (e) { href = ''; } }
+    const matched = String(href).match(/^(https?:\/\/[^/?#]+)(\/.*?)\/exam\/test\/reVersionTestStartNew/i);
+    if (matched) return matched[1] + matched[2];
+    try { return location.origin + '/exam-ans'; } catch (e) { return ''; }
+  }
+
+  function buildExamPreviewUrl(base, params) {
+    const query = new URLSearchParams({
+      courseId: params.courseId,
+      classId: params.classId,
+      start: '0',
+      cpi: params.cpi,
+      examRelationId: params.testPaperId,
+      examRelationAnswerId: params.testUserRelationId,
+      newMooc: 'true',
+      openc: params.openc,
+      monitorStatus: '-1',
+      monitorOp: '-1',
+      remainTimeParam: params.encRemainTime,
+      relationAnswerLastUpdateTime: params.encLastUpdateTime,
+      enc: params.enc
+    });
+    return base + '/mooc2/exam/preview?' + query.toString();
+  }
+
+  function buildExamQuestionUrl(base, params, start) {
+    const query = new URLSearchParams({
+      keyboardDisplayRequiresUserAction: '1',
+      answeredView: '1',
+      getTheNextQuestion: '1',
+      start: String(start),
+      courseId: params.courseId,
+      classId: params.classId,
+      tId: params.testPaperId,
+      id: params.testUserRelationId,
+      p: '1',
+      remainTimeParam: params.encRemainTime,
+      relationAnswerLastUpdateTime: params.encLastUpdateTime,
+      enc: params.enc,
+      monitorStatus: '-1',
+      monitorOp: '-1',
+      examsystem: params.examsystem,
+      qbanksystem: params.qbanksystem,
+      qbankbackurl: params.qbankbackurl,
+      cpi: params.cpi,
+      openc: params.openc,
+      newMooc: 'true',
+      webSnapshotMonitor: '0'
+    });
+    return base + '/exam/test/reVersionTestStartNew?' + query.toString();
+  }
+
+  // 同域请求：优先 fetch（带 cookie，实测 80 并发 987ms 全成功），失败回退 GM。
+  function xxtFetchExamHtml(url) {
+    return new Promise(resolve => {
+      let settled = false;
+      const done = value => { if (settled) return; settled = true; resolve(String(value || '')); };
+      const viaGm = () => {
+        if (typeof GM_xmlhttpRequest !== 'function') { done(''); return; }
+        try {
+          GM_xmlhttpRequest({
+            method: 'GET',
+            url,
+            timeout: 20000,
+            onload: response => done(Number(response.status) === 200 ? response.responseText : ''),
+            onerror: () => done(''),
+            ontimeout: () => done(''),
+            onabort: () => done('')
+          });
+        } catch (e) { done(''); }
+      };
+      try {
+        fetch(url, { credentials: 'include' })
+          .then(response => (response && response.ok ? response.text() : ''))
+          .then(text => { if (text) done(text); else viaGm(); })
+          .catch(() => viaGm());
+      } catch (e) { viaGm(); }
+    });
+  }
+
+  function parseExamHtmlDocument(html) {
+    try { return new DOMParser().parseFromString(String(html || ''), 'text/html'); }
+    catch (e) { return null; }
+  }
+
+  // 固定并发上限的池：实测 80 并发也能过，但稳妥起见限 6。
+  async function xxtPoolRun(items, limit, worker) {
+    const out = new Array(items.length);
+    let cursor = 0;
+    const size = Math.max(1, Math.min(limit, items.length));
+    const runners = [];
+    for (let i = 0; i < size; i++) {
+      runners.push((async () => {
+        while (cursor < items.length) {
+          const index = cursor++;
+          try { out[index] = await worker(items[index], index); } catch (e) { out[index] = null; }
+        }
+      })());
+    }
+    await Promise.all(runners);
+    return out;
+  }
+
+  function examQuestionIdOf(qEl) {
+    if (!qEl || !qEl.getAttribute) return '';
+    const attr = String(qEl.getAttribute('data') || qEl.getAttribute('data-question-id') || '').trim();
+    if (/^\d+$/.test(attr)) return attr;
+    const input = qEl.querySelector('input[name="questionId"]');
+    const value = input ? String(input.value || input.getAttribute('value') || '').trim() : '';
+    return /^\d+$/.test(value) ? value : '';
+  }
+
+  // 题干：整卷预览页的 h3.mark_name 里，题号在 .qnoRow > .qnoText、题型标签在
+  // .colorShallow。直接取 textContent 会把「2. (单选题)」带进题干——而
+  // stripQuestionPrefix 一旦剥掉题号就会把 strippedType 置真，后面那个独立的
+  // 题型标签文本节点就再也剥不掉了。所以这里先克隆再删掉这两个容器。
+  function extractExamQuestionStemContent(qEl) {
+    const nameEl = qEl.querySelector('.mark_name')
+      || qEl.querySelector('.Zy_TItle')
+      || qEl.querySelector('.qtContent');
+    if (!nameEl) return [];
+    const cloned = nameEl.cloneNode(true);
+    cloned.querySelectorAll('.qnoRow, .colorShallow, .newZy_TItle, i.fl, .num_option').forEach(node => node.remove());
+    return stripQuestionPrefix(extractRichContent(cloned));
+  }
+
+  function examQuestionNumberOf(qEl, index) {
+    const qno = qEl.querySelector('.qnoText, .qno, .q_num, .questionNum');
+    const nameEl = qEl.querySelector('.mark_name');
+    const text = String((qno && qno.textContent) || (nameEl && nameEl.textContent) || '');
+    const dotted = text.match(/(\d{1,4})\s*[.、．)）]/);
+    if (dotted) return Number(dotted[1]);
+    const leading = text.match(/^\s*(\d{1,4})/);
+    return leading ? Number(leading[1]) : index + 1;
+  }
+
+  // .eye_over 是作答页「显示答案」面板：我的答案 / 正确答案 / 答案解析 / 难易度。
+  // 整卷预览页没有这个块，此时返回 false，交给合并阶段用接口 B 补。
+  function applyExamEyeAnswer(q, qEl) {
+    if (!q || !qEl) return false;
+    const eye = qEl.querySelector('.eye_over');
+    if (!eye) return false;
+    const textOf = el => String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+    const mine = textOf(eye.querySelector('.myanswer'));
+    const right = textOf(eye.querySelector('.yoursanswer'));
+    if (mine) {
+      q.myAnswer = mine;
+    } else {
+      // 兜底：已保存的作答值在隐藏 input[name^="answer"] 里。
+      const saved = qEl.querySelector('input[name^="answer"]');
+      const value = saved ? String(saved.value || saved.getAttribute('value') || '').trim() : '';
+      if (value) q.myAnswer = value;
+    }
+    if (right) {
+      q.correctAnswer = right;
+      q.correctAnswerContent = [{ type: 'text', text: right }];
+    }
+    // .status3 有两个：第一个是「答案解析」，第二个在 .selfTestMarTop16 里是「难易度」。
+    const analysisEl = Array.from(eye.querySelectorAll('.status3'))
+      .find(el => !(el.closest && el.closest('.selfTestMarTop16')));
+    const analysis = textOf(analysisEl);
+    if (analysis) q.explanation = analysis;
+    const difficulty = textOf(eye.querySelector('.selfTestMarTop16 .status3'));
+    if (difficulty) q.difficulty = difficulty;
+    const scoreInput = qEl.querySelector('#questionScore, input[name="questionScore"]');
+    if (scoreInput) {
+      const maxScore = toScoreNumber(scoreInput.value || scoreInput.getAttribute('value'));
+      if (maxScore !== null) q.maxScore = maxScore;
+    }
+    return true;
+  }
+
+  // ---------- 复合题（阅读理解 / 共用选项题）----------
+  // 整卷预览页上这两类题的 .mark_name 里只有题号和「(阅读理解, 35.0 分)」标签，
+  // 真正的题干和小题都在 .reading_answer 里 → 旧实现 hasRichContent 判空直接丢题
+  // （实测 24 题只解析出 20 题，丢的正是 #13/#14/#23）。
+  function examCompositeSubItems(qEl) {
+    if (!qEl || !qEl.querySelectorAll) return [];
+    return Array.from(qEl.querySelectorAll('.reading_answer'))
+      .filter(el => !(el.parentElement && el.parentElement.closest('.reading_answer')));
+  }
+
+  // 小题选项：预览页用 .hoverDiv（不是 .answerBg），extractChoiceOptions 匹配不到。
+  function examSubOptions(subItem) {
+    const rows = [];
+    const seen = new Set();
+    subItem.querySelectorAll('.stem_answer .hoverDiv, .stem_answer .answerBg, .stem_answer > .clearfix')
+      .forEach(node => { if (!seen.has(node)) { seen.add(node); rows.push(node); } });
+    const options = [];
+    rows.forEach(node => {
+      const parsed = extractOptionFromAnswerBg(node, options.length);
+      if (!parsed || !/^[A-H]$/i.test(parsed.letter || '')) return;
+      parsed.letter = parsed.letter.toUpperCase();
+      if (options.some(o => o.letter === parsed.letter)) return;
+      options.push(parsed);
+    });
+    return options.sort((a, b) => a.letter.localeCompare(b.letter));
+  }
+
+  function examSubStemContent(subItem) {
+    const titEl = subItem && subItem.querySelector('.reader_answer_tit');
+    if (!titEl) return [];
+    return stripReadingSubPrefix(extractRichContent(titEl));
+  }
+
+  function buildExamCompositeQuestion(qEl, index, typeText) {
+    const subItems = examCompositeSubItems(qEl);
+    if (!subItems.length) return null;
+    const subQuestions = [];
+    subItems.forEach(subItem => {
+      const stemContent = examSubStemContent(subItem);
+      if (!hasRichContent(stemContent)) return;
+      const typeLabel = subItem.querySelector('.read_type');
+      const subType = typeLabel
+        ? (detectTypeFromLabelText(typeLabel.textContent || '') || QUESTION_BANK_UNSURE)
+        : QUESTION_BANK_UNSURE;
+      const sub = {
+        label: '(' + (subQuestions.length + 1) + ')',
+        stem: formatRichForText(stemContent),
+        stemContent,
+        options: examSubOptions(subItem),
+        correctAnswer: '',
+        correctAnswerContent: [],
+        myAnswer: '',
+        explanation: '',
+        isWrong: false,
+        subType
+      };
+      applyExamEyeAnswer(sub, subItem);
+      subQuestions.push(sub);
+    });
+    if (!subQuestions.length) return null;
+    const sharedStem = extractExamQuestionStemContent(qEl);
+    const hasShared = hasRichContent(sharedStem);
+    const startInput = qEl.querySelector('input[name="start"]');
+    const rawStart = startInput ? String(startInput.value || startInput.getAttribute('value') || '').trim() : '';
+    return {
+      qid: examQuestionIdOf(qEl),
+      startIndex: /^\d+$/.test(rawStart) ? Number(rawStart) : index,
+      qnum: examQuestionNumberOf(qEl, index),
+      type: QUESTION_BANK_UNSURE,
+      stem: hasShared ? formatRichForText(sharedStem) : subQuestions[0].stem,
+      stemContent: hasShared ? sharedStem : subQuestions[0].stemContent,
+      options: [],
+      correctAnswer: '',
+      correctAnswerContent: [],
+      myAnswer: '',
+      explanation: '',
+      isWrong: false,
+      compositeType: typeText || '阅读理解',
+      subQuestions
+    };
+  }
+
+  // ---------- 选词填空 ----------
+  // 题干在 .fillBlanksChoose > .textContent，空位是空的 .textTarget span；
+  // 词库在 .blanksBox > span[data-choose-name]。.mark_name 同样是空的。
+  function buildExamFillBlanksQuestion(qEl, index, typeText) {
+    const box = qEl && qEl.querySelector('.fillBlanksChoose');
+    if (!box) return null;
+    const textEl = box.querySelector('.textContent');
+    if (!textEl) return null;
+    const cloned = textEl.cloneNode(true);
+    const ownerDoc = cloned.ownerDocument;
+    cloned.querySelectorAll('.textTarget').forEach(node => {
+      node.replaceWith(ownerDoc.createTextNode('____'));
+    });
+    const stemContent = stripQuestionPrefix(extractRichContent(cloned));
+    if (!hasRichContent(stemContent)) return null;
+    const options = Array.from(box.querySelectorAll('.blanksBox > span[data-choose-name]'))
+      .map(node => {
+        const letter = String(node.getAttribute('data-choose-name') || '').trim().toUpperCase();
+        if (!/^[A-H]$/.test(letter)) return null;
+        const content = extractRichContent(node);
+        const text = richTextOnly(content);
+        if (!text && !hasRichContent(content)) return null;
+        return { letter, text, content };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.letter.localeCompare(b.letter));
+    const startInput = qEl.querySelector('input[name="start"]');
+    const rawStart = startInput ? String(startInput.value || startInput.getAttribute('value') || '').trim() : '';
+    const question = {
+      qid: examQuestionIdOf(qEl),
+      startIndex: /^\d+$/.test(rawStart) ? Number(rawStart) : index,
+      qnum: examQuestionNumberOf(qEl, index),
+      type: QUESTION_BANK_UNSURE,
+      stem: formatRichForText(stemContent),
+      stemContent,
+      options,
+      correctAnswer: '',
+      correctAnswerContent: [],
+      myAnswer: '',
+      explanation: '',
+      isWrong: false,
+      compositeType: typeText || '选词填空'
+    };
+    applyExamEyeAnswer(question, qEl);
+    // 选词填空的已存作答是 JSON：[{"name":1,"content":"..."}]，别原样当答案输出。
+    if (/^\s*\[/.test(question.myAnswer || '')) {
+      let parsed = null;
+      try { parsed = JSON.parse(question.myAnswer); } catch (e) { parsed = null; }
+      question.myAnswer = Array.isArray(parsed)
+        ? parsed.map(item => String((item && item.content) || '').trim()).filter(Boolean).join('；')
+        : '';
+    }
+    return question;
+  }
+
+  // 把一个「整卷预览页 / 单题作答页」的文档解析成题目数组。
+  function parseExamPaperQuestions(doc) {
+    const out = [];
+    if (!doc || !doc.querySelectorAll) return out;
+    Array.from(doc.querySelectorAll('.questionLi')).forEach((qEl, index) => {
+      const typeInput = qEl.querySelector('input[name^="typeName"]');
+      const typeText = typeInput ? String(typeInput.value || typeInput.getAttribute('value') || '') : '';
+
+      // 复合题与选词填空的题干不在 .mark_name 里，必须先于普通题分支处理。
+      const composite = buildExamCompositeQuestion(qEl, index, typeText);
+      if (composite) { out.push(composite); return; }
+      const fillBlanks = buildExamFillBlanksQuestion(qEl, index, typeText);
+      if (fillBlanks) { out.push(fillBlanks); return; }
+
+      const stemContent = extractExamQuestionStemContent(qEl);
+      if (!hasRichContent(stemContent)) return;
+      const type = resolveExtractType(
+        typeText || findQuestionTypeText(qEl, qEl.querySelector('.mark_name'))
+      );
+      const startInput = qEl.querySelector('input[name="start"]');
+      const rawStart = startInput ? String(startInput.value || startInput.getAttribute('value') || '').trim() : '';
+      const question = {
+        qid: examQuestionIdOf(qEl),
+        startIndex: /^\d+$/.test(rawStart) ? Number(rawStart) : index,
+        qnum: examQuestionNumberOf(qEl, index),
+        type,
+        stem: formatRichForText(stemContent),
+        stemContent,
+        options: extractChoiceOptions(qEl),
+        correctAnswer: '',
+        correctAnswerContent: [],
+        myAnswer: '',
+        explanation: '',
+        isWrong: false
+      };
+      applyExamEyeAnswer(question, qEl);
+      out.push(question);
+    });
+    return out;
+  }
+
+  // 按 questionId 合并：接口 A 给题干/选项/题号，接口 B 给答案/解析/难度。
+  // 不靠数组下标对齐——预览页每题自带 input[name=start]，用它取接口 B 的 start。
+  function mergeExamPaperAnswers(baseList, answerList) {
+    const byId = new Map();
+    const usedIds = new Set();
+    baseList.forEach(question => {
+      if (!question.qid) return;
+      byId.set(question.qid, question);
+      usedIds.add(question.qid);
+    });
+    const merged = baseList.slice();
+    (answerList || []).forEach(answer => {
+      if (!answer || !answer.qid) return;
+      const target = byId.get(answer.qid);
+      if (target) {
+        if (!target.correctAnswer && answer.correctAnswer) {
+          target.correctAnswer = answer.correctAnswer;
+          target.correctAnswerContent = answer.correctAnswerContent;
+        }
+        if (!target.myAnswer && answer.myAnswer) target.myAnswer = answer.myAnswer;
+        if (!target.explanation && answer.explanation) target.explanation = answer.explanation;
+        if (!target.difficulty && answer.difficulty) target.difficulty = answer.difficulty;
+        if (target.maxScore == null && answer.maxScore != null) target.maxScore = answer.maxScore;
+        return;
+      }
+      if (usedIds.has(answer.qid)) return;
+      usedIds.add(answer.qid);
+      merged.push(answer);
+    });
+    return merged;
+  }
+
+  function buildExamPaperExtractResult(list, source) {
+    const results = { '单选': [], '多选': [], '填空': [], '判断': [], '简答': [], [QUESTION_BANK_UNSURE]: [] };
+    const typeOrder = [];
+    let hasMyAnswer = false;
+    let hasCorrectAnswer = false;
+    (list || []).forEach(question => {
+      const type = results[question.type] ? question.type : QUESTION_BANK_UNSURE;
+      if (!typeOrder.includes(type)) typeOrder.push(type);
+      results[type].push(question);
+      // 复合题（阅读理解/共用选项题）：答案接在小题上，整题本身没有单一答案。
+      if (Array.isArray(question.subQuestions) && question.subQuestions.length) {
+        question.subQuestions.forEach(sub => {
+          if (sub.myAnswer) hasMyAnswer = true;
+          if (hasRichContent(answerContent(sub))) hasCorrectAnswer = true;
+        });
+        return;
+      }
+      if (question.myAnswer) hasMyAnswer = true;
+      if (hasRichContent(answerContent(question))) hasCorrectAnswer = true;
+    });
+    if (!hasQuestions({ results })) return null;
+    return {
+      results, typeOrder, wrongCount: 0, hasMyAnswer, hasCorrectAnswer,
+      examPaperSource: source
+    };
+  }
+
+  // 降级路径：全卷预览接口不可用时，纯粹靠接口 B 逐题探测。
+  // 每页自带题干+选项+答案，单接口就够用，代价是拿不到权威总题数。
+  // 按 6 个一批推进，遇到空页或 questionId 重复即判定到卷末。
+  async function probeExamQuestionsByStart(base, params, onProgress) {
+    const out = [];
+    const seen = new Set();
+    const batchSize = XXT_EXAM_FETCH_CONCURRENCY;
+    for (let offset = 0; offset < XXT_EXAM_MAX_QUESTIONS; offset += batchSize) {
+      const starts = Array.from({ length: batchSize }, (_, i) => offset + i);
+      const htmls = await xxtPoolRun(starts, batchSize, start =>
+        xxtFetchExamHtml(buildExamQuestionUrl(base, params, start)));
+      let reachedEnd = false;
+      for (let i = 0; i < starts.length; i++) {
+        const parsed = htmls[i] ? parseExamPaperQuestions(parseExamHtmlDocument(htmls[i])) : [];
+        if (!parsed.length) { reachedEnd = true; break; }
+        const question = parsed[0];
+        if (question.qid && seen.has(question.qid)) { reachedEnd = true; break; }
+        if (question.qid) seen.add(question.qid);
+        out.push(question);
+        if (onProgress) onProgress('probe', out.length, 0);
+      }
+      if (reachedEnd) break;
+    }
+    return out;
+  }
+
+  // 整卷数据缓存：作答页每翻一题都是一次整页跳转，自动提取会在每一页都重新
+  // 打 81 个请求。这里按「试卷 + 作答记录」缓存整卷结果，命中时只把当前页这
+  // 一题的「我的答案」刷新一遍（用户刚作答的内容），不再重新拉全卷。
+  // 手动点击「提取本页题目」始终强制刷新，保证拿到最新作答。
+  const XXT_EXAM_CACHE_KEY_PREFIX = 'xxt-exam-paper:';
+  const examPaperMemoryCache = new Map();
+
+  function examPaperCacheKey(params) {
+    return XXT_EXAM_CACHE_KEY_PREFIX
+      + [params.courseId, params.testPaperId, params.testUserRelationId].join('|');
+  }
+
+  function readExamPaperCache(params) {
+    const key = examPaperCacheKey(params);
+    if (examPaperMemoryCache.has(key)) return examPaperMemoryCache.get(key);
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || !parsed.length) return null;
+      examPaperMemoryCache.set(key, parsed);
+      return parsed;
+    } catch (e) { return null; }
+  }
+
+  function writeExamPaperCache(params, list) {
+    const key = examPaperCacheKey(params);
+    examPaperMemoryCache.set(key, list);
+    try { sessionStorage.setItem(key, JSON.stringify(list)); } catch (e) { /* 存储满或被禁用：仅保留内存缓存 */ }
+  }
+
+  // 用当前页这 1 道题的实时「我的答案」覆盖缓存里同一题的值。
+  function overlayExamCurrentMyAnswer(list, root) {
+    if (!Array.isArray(list) || !list.length || !root) return list;
+    let current = null;
+    try { current = parseExamPaperQuestions(root); } catch (e) { current = null; }
+    if (!current || !current.length) return list;
+    const live = current[0];
+    if (!live.qid) return list;
+    list.forEach(question => {
+      if (question.qid !== live.qid) return;
+      question.myAnswer = live.myAnswer || '';
+      question.isWrong = false;
+    });
+    return list;
+  }
+
+  // 入口：命中作答页时后台把整卷题目和答案一次拉全。
+  // 返回 null 表示「不是作答页」或「两个接口都没拿到题」，调用方继续走原流程。
+  async function fetchExamPaperResult(root, onProgress, force = false) {
+    const params = readExamAnsweringParams(root);
+    if (!params) return null;
+    const base = resolveExamApiBase(root);
+    if (!base) return null;
+    const report = (phase, done, total) => {
+      try { if (onProgress) onProgress(phase, done, total); } catch (e) { /* 进度回调不参与主流程 */ }
+    };
+
+    if (!force) {
+      const cached = readExamPaperCache(params);
+      if (cached) {
+        report('cache', cached.length, cached.length);
+        return buildExamPaperExtractResult(overlayExamCurrentMyAnswer(cached, root), 'cache');
+      }
+    }
+
+    report('paper', 0, 0);
+    const previewHtml = await xxtFetchExamHtml(buildExamPreviewUrl(base, params));
+    const baseList = previewHtml
+      ? parseExamPaperQuestions(parseExamHtmlDocument(previewHtml))
+      : [];
+    // 只拿到 1 题无法与「作答页本身就是 1 题」区分开，视为预览接口失败。
+    if (baseList.length >= 2) {
+      const total = baseList.length;
+      let done = 0;
+      const answerList = await xxtPoolRun(
+        baseList.map(question => question.startIndex),
+        XXT_EXAM_FETCH_CONCURRENCY,
+        async start => {
+          const html = await xxtFetchExamHtml(buildExamQuestionUrl(base, params, start));
+          done++;
+          report('answer', done, total);
+          if (!html) return null;
+          const parsed = parseExamPaperQuestions(parseExamHtmlDocument(html));
+          return parsed.length ? parsed[0] : null;
+        }
+      );
+      const merged = mergeExamPaperAnswers(baseList, answerList.filter(Boolean));
+      const result = buildExamPaperExtractResult(merged, 'preview');
+      if (result) {
+        writeExamPaperCache(params, merged);
+        return result;
+      }
+    }
+
+    const probed = await probeExamQuestionsByStart(base, params, report);
+    const probeResult = buildExamPaperExtractResult(probed, 'probe');
+    if (probeResult) writeExamPaperCache(params, probed);
+    return probeResult;
+  }
+
   // 从指定文档/根节点提取题目（支持 .mark_item、.questionLi、.TiMu.newTiMu 三种结构，富文本版本）
   function extractFromRoot(root) {
     // 先识别新版考试阅卷页。它同样可能有通用题目 class，必须在
@@ -9698,6 +10683,17 @@ Typr["U"] = {
 
           const questionLis = markItem.querySelectorAll('.questionLi');
         questionLis.forEach(qLi => {
+          // 阅卷页整页题目都装在同一个 .mark_item 里（15 个 .type_tit +
+          // 24 个 .questionLi 全是兄弟节点），markItem.querySelector('.type_tit')
+          // 永远只能取到第一个分区标题（「一. 单选题」），于是后面的阅读
+          // 理解/共用选项题等复合题全被归到「单选」组。
+          // 逐题优先用自己的题型标签（.mark_name .colorShallow）定桶。
+          const outerTypeLabel = qLi.querySelector('.mark_name .colorShallow')
+            || qLi.querySelector('.colorShallow');
+          const outerTypeText = outerTypeLabel ? (outerTypeLabel.textContent || '') : '';
+          const ownSectionType = outerTypeText && detectTypeFromLabelText(outerTypeText)
+            || sectionType;
+
           // 阅读理解：外层只有共用题干，真正的小题在 .mark_read > .mark_item。
           // 旧实现把整块当一道题：题干是共用题干、选项被 byLetter 去重成第一小题
           // 的那 5 个、答案也取第一小题的（实测 10 道小题只剩 3 条）。
@@ -9706,8 +10702,10 @@ Typr["U"] = {
             const sharedStemContent = extractReadingSharedStem(qLi);
             const subItems = Array.from(qLi.querySelectorAll('.mark_read > .mark_item'));
             const outerQnum = extractQuestionNumber(qLi, qLi.querySelector('.mark_name'));
+            // 整道阅读理解算 1 题（官方口径）：小题存进 subQuestions。
+            const subList = [];
 
-            subItems.forEach((subItem, subIndex) => {
+            subItems.forEach(subItem => {
               const subName = subItem.querySelector('.mark_name');
               if (!subName) return;
               const subContent = stripReadingSubPrefix(extractRichContent(subName));
@@ -9717,22 +10715,8 @@ Typr["U"] = {
               // 绝不能用外层的「(阅读理解)」——TYPE_RULES 会把它归待归类。
               const subLabel = subItem.querySelector('.mark_name .colorShallow');
               const subType = subLabel
-                ? (detectTypeFromLabelText(subLabel.textContent || '') || sectionType)
-                : sectionType;
-              if (!results[subType]) return;
-
-              // 共用题干 + 小题题干：小题脱离共用题干就没法作答。
-              // 用空行隔开，避免导出时两段粘在一起。
-              const combinedContent = sharedStemContent
-                ? normalizeRichContent([
-                    ...sharedStemContent,
-                    { type: 'break' },
-                    { type: 'text', text: `（${subIndex + 1}）` },
-                    ...subContent
-                  ])
-                : subContent;
-              const stem = formatRichForText(combinedContent);
-
+                ? (detectTypeFromLabelText(subLabel.textContent || '') || QUESTION_BANK_UNSURE)
+                : QUESTION_BANK_UNSURE;
               const options = extractChoiceOptions(subItem);
               const myAnswer = extractReadingSubAnswer(subItem, 'my');
               const correctAnswerContent = extractReadingSubAnswer(subItem, 'correct');
@@ -9740,29 +10724,45 @@ Typr["U"] = {
               if (myAnswer) hasAnyMyAnswer = true;
               if (correctAnswer) hasCorrectAnswer = true;
 
-              const data = {
-                // 页面题号是外层的（如 21），小题没有自己的页面题号。
-                qnum: outerQnum,
-                stem, stemContent: combinedContent,
+              const sub = {
+                label: '(' + (subList.length + 1) + ')',
+                stem: formatRichForText(subContent), stemContent: subContent,
                 options,
-                correctAnswer, correctAnswerContent: correctAnswer ? [{ type: 'text', text: correctAnswer }] : [],
+                correctAnswer,
+                correctAnswerContent: correctAnswer ? [{ type: 'text', text: correctAnswer }] : [],
                 myAnswer, explanation: extractExplanation(subItem), isWrong: false,
-                readingGroup: { index: subIndex + 1, total: subItems.length }
+                subType
               };
-              applyQuestionScoreInfo(data, subItem, subName);
-              // 页面已给了正确答案，禁止 applyScoreDerivedAnswer 拿我的答案顶替。
+              // 页面已给了小题正确答案，禁止 applyScoreDerivedAnswer 拿我的答案顶替。
               if (correctAnswer) {
-                data.correctAnswerSource = 'page-reading';
-                data.correctAnswerContent = [{ type: 'text', text: correctAnswer }];
+                sub.correctAnswerSource = 'page-reading';
+                sub.correctAnswerContent = [{ type: 'text', text: correctAnswer }];
               }
-              const wrong = isAnswerWrong(subItem, myAnswer, data.correctAnswer, subType)
-                || isDataAnswerWrong(data, subType);
-              data.isWrong = wrong;
+              applyQuestionScoreInfo(sub, subItem, subName);
+              const wrong = isAnswerWrong(subItem, myAnswer, correctAnswer, subType)
+                || isDataAnswerWrong(sub, subType);
+              sub.isWrong = wrong;
               if (wrong) wrongCount++;
-
-              if (!typeOrder.includes(subType)) typeOrder.push(subType);
-              results[subType].push(data);
+              subList.push(sub);
             });
+            if (!subList.length) return;
+
+            // 共用选项题也用 .mark_read > .mark_item 装小题，靠外层标签区分。
+            const compositeLabel = /共用选项|共用备选/.test(outerTypeText)
+              ? '共用选项题'
+              : '阅读理解';
+            const data = buildCompositeQuestion({
+              qnum: outerQnum,
+              stemContent: sharedStemContent && hasRichContent(sharedStemContent)
+                ? sharedStemContent
+                : (subList[0].stemContent || []),
+              compositeType: compositeLabel,
+              subQuestions: subList
+            });
+            data.stem = formatRichForText(data.stemContent);
+            data.isWrong = subList.some(s => s.isWrong);
+            if (!typeOrder.includes(ownSectionType)) typeOrder.push(ownSectionType);
+            results[ownSectionType].push(data);
             return;
           }
 
@@ -9786,27 +10786,40 @@ Typr["U"] = {
             // 整块一个判题图标：全对/半对/错题。半对不逐小题算错。
             const groupJudge = readJudgeState(qLi);
 
-            subQuestions.forEach((sub, subIndex) => {
+            const subList = [];
+            subQuestions.forEach(sub => {
               const subMy = pickOrder(myAnswerText, sub.order);
               const subCorrect = pickOrder(correctAnswerText, sub.order);
               const subWrong = !!(subMy && subCorrect && subMy !== subCorrect);
-              const data = {
+              subList.push({
+                label: '(' + sub.order + ')',
+                order: sub.order,
                 stem: sub.stem, stemContent: sub.stemContent,
                 options: sharedOptions.map(option => ({ ...option })),
                 correctAnswer: subCorrect,
                 correctAnswerContent: subCorrect ? [{ type: 'text', text: subCorrect }] : [],
-                myAnswer: subMy, isWrong: false,
-                // 半对时整块不算错题：按页面图标走，不逐小题判错。
-                judgeState: groupJudge === 'partial' ? 'right' : groupJudge,
-                matchingGroup: { order: sub.order, index: subIndex + 1, total: subQuestions.length },
-                matchingAnswers: { mine: myAnswerText, correct: correctAnswerText }
-              };
-              applyQuestionScoreInfo(data, qLi, qLi.querySelector('.mark_name'));
-              data.isWrong = subWrong;
-              if (subWrong) wrongCount++;
-              if (!typeOrder.includes(sectionType)) typeOrder.push(sectionType);
-              results[sectionType].push(data);
+                myAnswer: subMy, isWrong: subWrong
+              });
             });
+            if (!subList.length) return;
+            // 整道配比选择题算 1 题（官方口径），小题存在 subQuestions 里。
+            const data = buildCompositeQuestion({
+              qnum: extractQuestionNumber(qLi, qLi.querySelector('.mark_name')),
+              stemContent: subList[0].stemContent || [],
+              compositeType: '配比选择题',
+              options: sharedOptions.map(option => ({ ...option })),
+              subQuestions: subList
+            });
+            data.stem = formatRichForText(data.stemContent);
+            // 半对时整块不算错题：按页面图标走，不逐小题判错。
+            data.judgeState = groupJudge === 'partial' ? 'right' : groupJudge;
+            applyQuestionScoreInfo(data, qLi, qLi.querySelector('.mark_name'));
+            data.isWrong = subList.some(s => s.isWrong);
+            if (data.judgeState === 'right' || data.judgeState === 'partial') data.isWrong = false;
+            if (data.isWrong) wrongCount++;
+            data.matchingAnswers = { mine: myAnswerText, correct: correctAnswerText };
+            if (!typeOrder.includes(ownSectionType)) typeOrder.push(ownSectionType);
+            results[ownSectionType].push(data);
             return;
           }
 
@@ -9842,7 +10855,9 @@ Typr["U"] = {
           const myAnswer = extractMyAnswer(qLi, questionType);
           if (myAnswer) hasAnyMyAnswer = true;
           const data = {
-            qnum: extractQuestionNumber(qLi, qtContent),
+            // 阅卷页的题号写在 h3.mark_name 里（「1. (单选题, 5.0 分) …」），
+            // .qtContent 只是题干 span，里面没有题号 → 传 qtContent 会全部得到 0。
+            qnum: extractQuestionNumber(qLi, qLi.querySelector('.mark_name') || qtContent),
             stem, stemContent,
             options, correctAnswer, correctAnswerContent,
             myAnswer, explanation: extractExplanation(qLi), isWrong: false
@@ -9948,6 +10963,27 @@ Typr["U"] = {
     return String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
   }
 
+  // 复合题（阅读理解/完型填空/共用选项题/配比选择题）的导出小工具。
+  //
+  // 官方把这些题型算作 1 题，我们因此只给整题编一个题号，
+  // 小题用「(1) 题干  A. xx  B. yy」的形式跟在下面，
+  // 这样导出的题量、题号与学习通页面完全一致。
+  //
+  // 返回供渲染循环消费的「条目列表」：普通题直接返回 [q]；
+  // 复合题也返回 [q]（整题只占一个序号），小题留在 q.subQuestions 里，
+  // 由各渲染器自己调 formatCompositeSubs* 展开。
+  function compositeSubLabel(q, index) {
+    const subs = (q && q.subQuestions) || [];
+    const sub = subs[index];
+    if (sub && sub.label) return sub.label;
+    return `(${index + 1})`;
+  }
+
+  // 复合题整题是否真的有小问需要展开渲染。
+  function compositeHasSubs(q) {
+    return compositeSubCount(q) > 0;
+  }
+
   function formatOutput(results, typeOrder, withAnswers = false, withExplanation = false) {
     const typeLabels = {
       '单选': '单选题', '多选': '多选题', '填空': '填空题',
@@ -9970,6 +11006,26 @@ Typr["U"] = {
       for (const q of questions) {
         globalNum++;
         output += `${globalNum}. ${formatRichForText(questionContent(q))}\n`;
+        if (compositeHasSubs(q)) {
+          // 复合题：整题一个题号，小题逐个列出（官方也是这样展示）。
+          for (let si = 0; si < q.subQuestions.length; si++) {
+            const sub = q.subQuestions[si];
+            output += `    ${compositeSubLabel(q, si)} ${formatRichForText(questionContent(sub))}\n`;
+            for (const opt of sub.options || []) {
+              output += `${opt.letter}. ${formatRichForText(optionContent(opt))}\n`;
+            }
+            if (withAnswers) {
+              const subAnswer = formatRichForText(answerContent(sub)) || '（未找到答案）';
+              output += `答案：${subAnswer}\n`;
+            }
+            if (withExplanation) {
+              const subExplain = questionExplanationText(sub);
+              if (subExplain) output += `解析：${subExplain}\n`;
+            }
+            output += '\n';
+          }
+          continue;
+        }
         if (q.options && q.options.length > 0) {
           for (const opt of q.options) {
             output += `${opt.letter}. ${formatRichForText(optionContent(opt))}\n`;
@@ -10041,6 +11097,25 @@ Typr["U"] = {
       for (const q of questions) {
         globalNum++;
         output += `**${globalNum}.** ${formatRichForMD(questionContent(q))}\n\n`;
+        if (compositeHasSubs(q)) {
+          for (let si = 0; si < q.subQuestions.length; si++) {
+            const sub = q.subQuestions[si];
+            output += `- ${compositeSubLabel(q, si)} ${formatRichForMD(questionContent(sub))}\n`;
+            for (const opt of sub.options || []) {
+              output += `    - ${opt.letter}. ${formatRichForMD(optionContent(opt))}\n`;
+            }
+            if (withAnswers) {
+              const subAnswer = formatRichForMD(answerContent(sub)) || '（未找到答案）';
+              output += `  > **答案：** ${subAnswer}\n`;
+            }
+            if (withExplanation) {
+              const subExplain = questionExplanationText(sub);
+              if (subExplain) output += `  > **解析：** ${subExplain}\n`;
+            }
+          }
+          output += '\n';
+          continue;
+        }
         if (q.options && q.options.length > 0) {
           for (const opt of q.options) {
             output += `- ${opt.letter}. ${formatRichForMD(optionContent(opt))}\n`;
@@ -10140,6 +11215,25 @@ Typr["U"] = {
       for (const q of questions) {
         globalNum++;
         html += `<div class="xxt-pdf-question"><div class="xxt-pdf-stem"><b>${globalNum}.</b> ${pdfRichHTML(questionContent(q))}</div>`;
+        if (compositeHasSubs(q)) {
+          for (let si = 0; si < q.subQuestions.length; si++) {
+            const sub = q.subQuestions[si];
+            html += `<div class="xxt-pdf-substem">${pdfEscape(compositeSubLabel(q, si))} ${pdfRichHTML(questionContent(sub))}</div>`;
+            for (const opt of sub.options || []) {
+              html += `<div class="xxt-pdf-option">${pdfEscape(opt.letter || '')}. ${pdfRichHTML(optionContent(opt))}</div>`;
+            }
+            if (withAnswers) {
+              const subAnswer = answerContent(sub);
+              html += `<div class="xxt-pdf-answer"><b>答案：</b>${hasRichContent(subAnswer) ? pdfRichHTML(subAnswer) : pdfEscape('（未找到答案）')}</div>`;
+            }
+            if (withExplanation) {
+              const subExplain = questionExplanationText(sub);
+              if (subExplain) html += `<div class="xxt-pdf-explanation"><b>解析：</b>${pdfEscape(subExplain)}</div>`;
+            }
+          }
+          html += '</div>';
+          continue;
+        }
         for (const opt of q.options || []) {
           html += `<div class="xxt-pdf-option">${pdfEscape(opt.letter || '')}. ${pdfRichHTML(optionContent(opt))}</div>`;
         }
@@ -10220,7 +11314,7 @@ Typr["U"] = {
       .xxt-pdf-page{box-sizing:border-box!important;display:block!important;width:794px!important;min-height:0!important;padding:42px 58px 48px!important;background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;font-family:"Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif!important;font-size:14px!important;line-height:1.6!important;text-align:left!important;word-break:break-word!important}
       .xxt-pdf-render-root,.xxt-pdf-render-root *{box-sizing:border-box!important;visibility:visible!important;opacity:1!important;filter:none!important;text-shadow:none!important;transform:none!important;color:#111!important;-webkit-text-fill-color:#111!important;font-family:"Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif!important;letter-spacing:normal!important}
       .xxt-pdf-page div{display:block!important}.xxt-pdf-page b{font-weight:700!important}.xxt-pdf-page h1,.xxt-pdf-page h2{display:block!important;color:#111!important;-webkit-text-fill-color:#111!important}.xxt-pdf-page h1{text-align:center!important;font-size:23px!important;line-height:1.45!important;margin:0 0 28px!important;font-weight:700!important}.xxt-pdf-page h2{font-size:18px!important;line-height:1.45!important;margin:22px 0 12px!important;border-bottom:1px solid #bbb!important;padding-bottom:4px!important;font-weight:700!important}
-      .xxt-pdf-question{margin:0 0 9px!important;break-inside:auto!important;page-break-inside:auto!important}.xxt-pdf-stem{font-size:15px!important;margin-bottom:3px!important}.xxt-pdf-option{padding-left:25px!important;line-height:1.5!important}.xxt-pdf-answer{margin-top:4px!important;color:#b42318!important;-webkit-text-fill-color:#b42318!important}.xxt-pdf-answer *{color:#b42318!important;-webkit-text-fill-color:#b42318!important}.xxt-pdf-explanation{margin-top:3px!important;color:#2563eb!important;-webkit-text-fill-color:#2563eb!important;font-size:13px!important;line-height:1.5!important}.xxt-pdf-explanation *{color:#2563eb!important;-webkit-text-fill-color:#2563eb!important}.xxt-pdf-divider{border-top:1px solid #999!important;margin:12px 0!important}
+      .xxt-pdf-question{margin:0 0 9px!important;break-inside:auto!important;page-break-inside:auto!important}.xxt-pdf-stem{font-size:15px!important;margin-bottom:3px!important}.xxt-pdf-option{padding-left:25px!important;line-height:1.5!important}.xxt-pdf-substem{padding-left:12px!important;margin-left:6px!important;line-height:1.6!important}.xxt-pdf-answer{margin-top:4px!important;color:#b42318!important;-webkit-text-fill-color:#b42318!important}.xxt-pdf-answer *{color:#b42318!important;-webkit-text-fill-color:#b42318!important}.xxt-pdf-explanation{margin-top:3px!important;color:#2563eb!important;-webkit-text-fill-color:#2563eb!important;font-size:13px!important;line-height:1.5!important}.xxt-pdf-explanation *{color:#2563eb!important;-webkit-text-fill-color:#2563eb!important}.xxt-pdf-divider{border-top:1px solid #999!important;margin:12px 0!important}
       .xxt-pdf-page img{display:block!important;visibility:visible!important;max-width:100%!important;max-height:360px!important;height:auto!important;margin:6px 0!important;object-fit:contain!important}
     </style>${buildPdfHTML(results, typeOrder, title, withAnswers, withWrong, withExplanation)}`;
     holder.appendChild(page);
@@ -10633,6 +11727,22 @@ Typr["U"] = {
                 { after: 40 }
               ));
             }
+            // 题库导入格式也用「整题 1 题号 + 小题」：
+            // 否则把导出的题库 JSON 再导入时复合题会丢小题。
+            if (compositeHasSubs(question)) {
+              for (let si = 0; si < question.subQuestions.length; si++) {
+                const sub = question.subQuestions[si];
+                children.push(nativeDocxParagraph([
+                  nativeDocxTextRun(`${questionNumber}.${si + 1} ${compositeSubLabel(question, si)} ${formatRichForText(questionContent(sub))}`, { size: 24 })
+                ], { after: 40 }));
+                for (const option of sub.options || []) {
+                  children.push(nativeDocxParagraph(
+                    await richRuns(optionContent(option), `${option.letter || ''}. `, { size: 24 }),
+                    { after: 40 }
+                  ));
+                }
+              }
+            }
             const answerRich = answerContent(question);
             const answer = formatRichForText(answerRich).trim();
             if (answer || hasContent(answerRich)) {
@@ -10662,6 +11772,59 @@ Typr["U"] = {
           for (const question of questions) {
             questionNumber++;
             const stem = questionContent(question);
+            // 复合题（阅读理解/完型填空/共用选项题/配比选择题）：
+            // 整题只占一个题号（与学习通官方题量一致），小题逐个展开。
+            if (compositeHasSubs(question)) {
+              children.push(nativeDocxParagraph(await richRuns(stem, `${questionNumber}. `, { size: 24 }), { after: 40 }));
+              if (question.options && question.options.length) {
+                for (const option of question.options) {
+                  children.push(nativeDocxParagraph(
+                    await richRuns(optionContent(option), `${option.letter || ''}. `, { size: 24 }),
+                    { after: 40, leftIndent: 500 }
+                  ));
+                }
+              }
+              for (let si = 0; si < question.subQuestions.length; si++) {
+                const sub = question.subQuestions[si];
+                const subStem = questionContent(sub);
+                // 完型填空的小题只有空位标记 + 选项，题干为空。
+                const prefixText = subStem && hasContent(subStem)
+                  ? `${compositeSubLabel(question, si)} `
+                  : `${compositeSubLabel(question, si)}`;
+                if (subStem && hasContent(subStem)) {
+                  children.push(nativeDocxParagraph(await richRuns(subStem, prefixText, { size: 24 }), { after: 40, leftIndent: 500 }));
+                } else {
+                  children.push(nativeDocxParagraph([nativeDocxTextRun(prefixText, { size: 24 })], { after: 40, leftIndent: 500 }));
+                }
+                for (const option of sub.options || []) {
+                  children.push(nativeDocxParagraph(
+                    await richRuns(optionContent(option), `${option.letter || ''}. `, { size: 24 }),
+                    { after: 40, leftIndent: 1000 }
+                  ));
+                }
+                if (withAnswers) {
+                  const subAnswerRich = answerContent(sub);
+                  const subAnswerRuns = hasContent(subAnswerRich)
+                    ? await richRuns(subAnswerRich, '', { size: 24, color: '16A34A' })
+                    : [nativeDocxTextRun('（未找到答案）', { size: 24, color: '16A34A' })];
+                  children.push(nativeDocxParagraph([
+                    nativeDocxTextRun(`${compositeSubLabel(question, si)} 答案：`, { size: 24, bold: true, color: '16A34A' }),
+                    ...subAnswerRuns
+                  ], { after: withExplanation ? 60 : 120, leftIndent: 500 }));
+                }
+                if (withExplanation) {
+                  const subExplain = questionExplanationText(sub);
+                  if (subExplain) {
+                    children.push(nativeDocxParagraph([
+                      nativeDocxTextRun('解析：', { size: 22, bold: true, color: '2563EB' }),
+                      nativeDocxTextRun(subExplain, { size: 22, color: '2563EB' })
+                    ], { after: 120, leftIndent: 500 }));
+                  }
+                }
+              }
+              if (!withAnswers) children.push(nativeDocxParagraph([], { after: 80 }));
+              continue;
+            }
             // 「有选项就输出选项」优先于按题型的分支：待归类槽里的题
             // （配比小题等）也带共用备选答案，旧实现只认单选/多选，
             // 待归类题全部走 else 分支只输出题干，选项全丢。
@@ -15013,6 +16176,29 @@ Typr["U"] = {
           optionContainer.className = 'xxt-editor-options';
           (q.options || []).forEach((opt, i) => appendEditorOption(optionContainer, opt.letter || String.fromCharCode(65 + i), richContentToEditableText(optionContent(opt)), i));
           card.appendChild(optionContainer);
+          // 复合题（阅读理解/完型填空/共用选项题/配比选择题）：
+          // 整题算 1 题，下挂小题只读展示（小题的编辑留给题库导入导出）。
+          if (compositeHasSubs(q)) {
+            const subsBox = document.createElement('div');
+            subsBox.className = 'xxt-editor-subs';
+            const subsHead = document.createElement('div');
+            subsHead.className = 'xxt-editor-subs-head';
+            subsHead.textContent = `${q.compositeType || '复合题'} · 共 ${q.subQuestions.length} 个小题`;
+            subsBox.appendChild(subsHead);
+            q.subQuestions.forEach((sub, si) => {
+              const row = document.createElement('div');
+              row.className = 'xxt-editor-sub';
+              const subStem = richContentToEditableText(questionContent(sub));
+              let line = `${compositeSubLabel(q, si)} ${subStem}`.trim();
+              const opts = (sub.options || []).map(o => `${o.letter}. ${richTextOnly(optionContent(o))}`).join('  ');
+              if (opts) line += ` ｜ ${opts}`;
+              const subAnswer = richTextOnly(answerContent(sub));
+              if (subAnswer) line += ` ｜ 答案：${subAnswer}`;
+              row.textContent = line;
+              subsBox.appendChild(row);
+            });
+            card.appendChild(subsBox);
+          }
           if (qtype === '单选' || qtype === '多选') {
             const add = document.createElement('button');
             add.type = 'button';
@@ -15564,6 +16750,24 @@ Typr["U"] = {
         // 当前题目页可能使用自定义 WebFont；先尝试建立码点映射，失败时
         // 继续原有提取流程，不影响作业、考试和随堂练习。
         await prepareFontCipherDecoder(document);
+        // 自测区 / 考试作答页：页面每页只给 1 道题，「整卷阅览」按钮被压成 0×0
+        // 点不到，答案还要逐题点「显示答案」。这里直接后台拉全卷（接口 A 拿题干
+        // 选项，接口 B 拿答案/解析），失败才回落到下面的单页提取。
+        // 手动点击强制重新拉取；自动提取命中缓存，避免每翻一题都重打一遍接口。
+        const examPaper = await fetchExamPaperResult(document, (phase, done, total) => {
+          if (generation !== extractionGeneration) return;
+          const label = phase === 'cache'
+            ? '已命中整卷缓存，正在整理…'
+            : phase === 'paper'
+              ? '已识别到作答页，正在后台拉取整卷题目…'
+              : `正在后台拉取答案 ${done}/${total}`;
+          showStatus(els, label, 'loading');
+        }, !auto);
+        if (generation !== extractionGeneration) return;
+        if (examPaper && hasQuestions(examPaper)) {
+          extracted = examPaper;
+        }
+        if (!extracted) {
         // 手动提取时优先读取当前题目页；若题目位于跨域/嵌套 iframe，
         // 再请求 iframe 回传并等待本次页面的新结果。
         //
@@ -15622,6 +16826,7 @@ Typr["U"] = {
             showStatus(els, '页面正在加载，正在识别题目…', 'loading');
             extracted = await waitForFreshIframeQuestions(generation, 12000);
           }
+        }
         }
         if (generation !== extractionGeneration) return;
         const { results, typeOrder, wrongCount, hasMyAnswer, hasCorrectAnswer } = extracted;
@@ -15970,8 +17175,16 @@ Typr["U"] = {
         const q = item.question;
         if (item.type !== lastType) { html += `<h2>${previewEscapeHtml(labels[item.type] || item.type)}</h2>`; lastType = item.type; }
         html += `<div class="xxt-preview-question"><div class="xxt-preview-stem"><b>${item.number}.</b> ${previewRichHtml(questionContent(q))}${q.isWrong ? '<span class="xxt-preview-wrong">错题</span>' : ''}</div>`;
-        (q.options || []).forEach(opt => { html += `<div class="xxt-preview-option">${previewEscapeHtml(opt.letter || '')}. ${previewRichHtml(optionContent(opt))}</div>`; });
-        if (withAnswers) html += `<div class="xxt-preview-answer"><b>答案：</b>${previewRichHtml(answerContent(q)) || unavailableCorrectAnswerText(q)}</div>`;
+        if (compositeHasSubs(q)) {
+          q.subQuestions.forEach((sub, si) => {
+            html += `<div class="xxt-preview-substem">${previewEscapeHtml(compositeSubLabel(q, si))} ${previewRichHtml(questionContent(sub))}</div>`;
+            (sub.options || []).forEach(opt => { html += `<div class="xxt-preview-option">${previewEscapeHtml(opt.letter || '')}. ${previewRichHtml(optionContent(opt))}</div>`; });
+            if (withAnswers) html += `<div class="xxt-preview-answer"><b>答案：</b>${previewRichHtml(answerContent(sub)) || unavailableCorrectAnswerText(sub)}</div>`;
+          });
+        } else {
+          (q.options || []).forEach(opt => { html += `<div class="xxt-preview-option">${previewEscapeHtml(opt.letter || '')}. ${previewRichHtml(optionContent(opt))}</div>`; });
+          if (withAnswers) html += `<div class="xxt-preview-answer"><b>答案：</b>${previewRichHtml(answerContent(q)) || unavailableCorrectAnswerText(q)}</div>`;
+        }
         html += '</div>';
       });
       if (withWrong && page === pages.length - 1) {

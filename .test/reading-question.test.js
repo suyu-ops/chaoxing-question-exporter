@@ -86,7 +86,7 @@ check('脚本加载不抛错', evalError ? evalError.message : null, null);
   check('小题题型取 .colorShallow 而非外层「阅读理解」',
     /const subLabel = subItem\.querySelector\('\.mark_name \.colorShallow'\);/.test(raw), true);
   check('答案来源标记为 page-reading',
-    /data\.correctAnswerSource = 'page-reading';/.test(raw), true);
+    /sub\.correctAnswerSource = 'page-reading';/.test(raw), true);
 }
 
 // ===== fixture 结构自检 =====
@@ -136,73 +136,77 @@ setTimeout(() => {
       process.exit(failed ? 1 : 0);
     }
 
-    // ===== 核心：10 道小题全部提取 =====
-    check('成功提取 10 道题目', /成功提取\s*10\s*道题目/.test(status), true);
-    check('total 为 10（不再是 3）', data.total, 10);
-    check('统计卡片显示 10 单选题', /10\s*单选题/.test(stat), true);
-    check('typeOrder 为 [单选]', data.typeOrder, ['单选']);
+    // ===== 核心：3 道阅读理解整题，下挂 4 / 3 / 3 = 10 道小题 =====
+    // 按学习通官方口径：一个 .questionLi 算 1 题（整卷预览页写的就是「共 3 题」），
+    // 小题存在 subQuestions 里，不再拆成 10 道独立题目。
+    check('成功提取 3 道题目（官方口径）', /成功提取\s*3\s*道题目/.test(status), true);
+    check('total 为 3', data.total, 3);
+    check('typeOrder 为 [不确定]', data.typeOrder, ['不确定']);
 
-    const singles = data.results['单选'] || [];
-    check('单选槽位 10 道', singles.length, 10);
+    const readings = (data.results['不确定'] || []);
+    check('待归类槽位 3 道阅读理解', readings.length, 3);
+    check('单选槽位为空（不再拆成 10 道单选）', (data.results['单选'] || []).length, 0);
+    check('都是 compositeType = 阅读理解',
+      readings.every(q => q.compositeType === '阅读理解'), true);
+    check('三题分别挂 4 / 3 / 3 个小题',
+      readings.map(q => q.subQuestions.length).join(' '), '4 3 3');
 
-    // 题型：不再掉进待归类
-    check('待归类槽位为空', (data.results['不确定'] || []).length, 0);
+    const subs = readings.flatMap(q => q.subQuestions || []);
+    check('小题总数 10', subs.length, 10);
+    check('小题标签 (1)~(4) 重新计数',
+      readings[0].subQuestions.map(s => s.label).join(' '), '(1) (2) (3) (4)');
+    check('小题都是单选', subs.every(s => s.subType === '单选'), true);
 
-    // ===== 题干：共用题干 + 小题题干 =====
-    const first = singles[0];
-    check('首题题干以共用题干开头',
+    // ===== 题干：共用题干在整题，小题只留小题题干 =====
+    const first = readings[0];
+    check('整题题干以共用题干开头',
       /^（以下4题共用题干）女性，36岁，主诉头晕、乏力/.test(first.stem || ''), true);
-    check('首题题干末尾是小题题干',
-      /（1）明确诊断需做的检查应除外哪项$/.test((first.stem || '').trim()), true);
-    check('题干不含「(阅读理解)」标签',
-      singles.every(q => !/\(阅读理解\)|（阅读理解）/.test(q.stem || '')), true);
-    check('题干不含小题题号前缀 (1) 之外的裸 (2)',
-      singles.every(q => !/^\s*[（(]\s*\d+\s*[)）]/.test(q.stem || '')), true);
-    check('题干不含小题题型标签 (单选题)',
-      singles.every(q => !/\(单选题\)|（单选题）/.test(q.stem || '')), true);
+    check('整题题干不含「(阅读理解)」标签',
+      readings.every(q => !/\(阅读理解\)|（阅读理解）/.test(q.stem || '')), true);
+    check('小题题干 = 小题原文（无共用题干、无 (1) 前缀）',
+      first.subQuestions[0].stem, '明确诊断需做的检查应除外哪项');
+    check('小题题干不含共用题干文本',
+      subs.every(s => !/以下\d+题共用题干/.test(s.stem || '')), true);
+    check('小题题干不含 (单选题) 标签',
+      subs.every(s => !/\(单选题\)|（单选题）/.test(s.stem || '')), true);
 
     // ===== 选项：每题 5 个，不再被去重成同一组 =====
-    check('每题 5 个选项', singles.every(q => Array.isArray(q.options) && q.options.length === 5), true);
-    check('每题选项字母 A-E',
-      singles.every(q => (q.options || []).map(o => o.letter).join('') === 'ABCDE'), true);
-    check('首题 A 选项文本', first.options[0].text, '骨髓检查');
-    check('第 5 题 A 选项文本（来自第 22 题分组）', singles[4].options[0].text, '肾性贫血');
-    check('第 8 题 A 选项文本（来自第 23 题分组）', singles[7].options[0].text, '驱钩虫');
+    check('每个小题 5 个选项', subs.every(s => Array.isArray(s.options) && s.options.length === 5), true);
+    check('每个小题选项字母 A-E',
+      subs.every(s => (s.options || []).map(o => o.letter).join('') === 'ABCDE'), true);
+    check('首小题 A 选项文本', first.subQuestions[0].options[0].text, '骨髓检查');
+    check('第 5 小题 A 选项文本（来自第 22 题分组）', subs[4].options[0].text, '肾性贫血');
+    check('第 8 小题 A 选项文本（来自第 23 题分组）', subs[7].options[0].text, '驱钩虫');
     check('10 道小题的选项互不相同',
-      new Set(singles.map(q => (q.options || []).map(o => o.text).join('|'))).size, 10);
+      new Set(subs.map(s => (s.options || []).map(o => o.text).join('|'))).size, 10);
 
     // ===== 答案：我的答案与正确答案都要有 =====
-    check('每题都有 myAnswer', singles.every(q => !!q.myAnswer), true);
-    check('每题都有 correctAnswer', singles.every(q => !!q.correctAnswer), true);
-    check('首题 myAnswer 为 C', first.myAnswer, 'C');
-    check('首题 correctAnswer 为 C', first.correctAnswer, 'C');
+    check('每题都有 myAnswer', subs.every(s => !!s.myAnswer), true);
+    check('每题都有 correctAnswer', subs.every(s => !!s.correctAnswer), true);
+    check('首小题 myAnswer 为 C', first.subQuestions[0].myAnswer, 'C');
+    check('首小题 correctAnswer 为 C', first.subQuestions[0].correctAnswer, 'C');
     check('myAnswer 不含「我的答案」标签',
-      singles.every(q => !/我的\s*答案/.test(q.myAnswer || '')), true);
+      subs.every(s => !/我的\s*答案/.test(s.myAnswer || '')), true);
     check('correctAnswer 不含「正确答案」标签',
-      singles.every(q => !/正确\s*答案/.test(q.correctAnswer || '')), true);
+      subs.every(s => !/正确\s*答案/.test(s.correctAnswer || '')), true);
     check('全部 10 道小题答案一览',
-      singles.map(q => `${q.myAnswer}/${q.correctAnswer}`).join(' '),
+      subs.map(s => `${s.myAnswer}/${s.correctAnswer}`).join(' '),
       'C/C B/B B/B C/C D/D A/A D/D A/A B/B E/E');
     check('答案来源标记为 page-reading',
-      singles.every(q => q.correctAnswerSource === 'page-reading'), true);
+      subs.every(s => s.correctAnswerSource === 'page-reading'), true);
 
-    // ===== 分组与题号 =====
-    check('readingGroup 记录小题序号',
-      singles.map(q => q.readingGroup ? `${q.readingGroup.index}/${q.readingGroup.total}` : 'null').join(' '),
-      '1/4 2/4 3/4 4/4 1/3 2/3 3/3 1/3 2/3 3/3');
-    check('qnum 沿用外层页面题号',
-      singles.map(q => q.qnum).join(' '), '21 21 21 21 22 22 22 23 23 23');
+    // ===== 题号：整题沿用外层页面题号 =====
+    check('qnum 依次 21 / 22 / 23',
+      readings.map(q => q.qnum).join(' '), '21 22 23');
 
     // ===== 得分与判题 =====
-    check('每题都有 score', singles.every(q => typeof q.score === 'number' && q.score > 0), true);
-    check('每题 judgeState 为 right', singles.every(q => q.judgeState === 'right'), true);
+    check('每小题都有 score',
+      subs.every(s => typeof s.score === 'number' && s.score > 0), true);
     check('全对故 wrongCount 为 0', data.wrongCount, 0);
     check('hasMyAnswer 为 true', data.hasMyAnswer, true);
     check('hasCorrectAnswer 为 true', data.hasCorrectAnswer, true);
-
-    // ===== 错题判定：故意改一个答案应被判错 =====
     check('全部答对（myAnswer 与 correctAnswer 一致）',
-      singles.every(q => q.myAnswer === q.correctAnswer), true);
+      subs.every(s => s.myAnswer === s.correctAnswer), true);
 
     check('提取耗时合理', elapsed < 8000, true);
 

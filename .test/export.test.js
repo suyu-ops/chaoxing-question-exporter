@@ -62,7 +62,12 @@ const code = buildModule({
   escapeMarkdownAlt: 'escapeMarkdownAlt',
   escapeMarkdownUrl: 'escapeMarkdownUrl',
   applyScoreDerivedAnswer: 'applyScoreDerivedAnswer',
-  toScoreNumber: 'toScoreNumber'
+  toScoreNumber: 'toScoreNumber',
+  // 复合题的 1 题带多小题模型
+  compositeSubCount: 'compositeSubCount',
+  compositeHasSubs: 'compositeHasSubs',
+  compositeSubLabel: 'compositeSubLabel',
+  compositeHasWrong: 'compositeHasWrong'
 });
 const modulePath = path.join(__dirname, '.build-export.js');
 fs.writeFileSync(modulePath, code);
