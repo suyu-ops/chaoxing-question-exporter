@@ -2,13 +2,13 @@
 
 版本号对应脚本头部的 `@version`。
 
-当前版本 **1.11.15**。
+当前版本 **2.0.0**。
 
 ### 版本总览
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
-| [1.11.15](#11115) | 新增 · 修复 | 自测区 / 考试作答页后台拉全卷（整卷接口 + 逐题答案接口，6 并发，未交卷也能提答案）；带小题的题型改为「整题 1 道 + `subQuestions[]`」，题量与官方一致；考试阅卷页 24 题只提 23 题；整卷预览页复合题丢失 |
+| [2.0.0](#200) | 破坏性变更 · 新增 | **带小题的题型改为「整题 1 道 + `subQuestions[]`」**，题量口径与学习通官方一致（改造前会多出题）；自测区 / 考试作答页后台拉全卷（6 并发，未交卷也能提答案）；脚本改名；考试阅卷页 24 题只提 23 题；整卷预览页复合题丢失 |
 | [1.11.14](#11114) | 修复 | 多选题选项全部丢失：字母标签是 `num_option_dx`，`extractOptionFromAnswerBg` 写死 `.num_option` 匹配不到；顺带修判断题字母取到 `data="true"/"false"` |
 | [1.11.12](#11112) | 修复 | 课程页里设置弹窗的开关变成 0×0、导出弹窗的格式单选与选项复选框全部消失 |
 | [1.11.11](#11111) | 重构 | 拆分 `createPanel` 巨型函数：静态 HTML 抽成模板常量，34 个无状态工具函数提到顶层，删除 23 个死函数，源码减 700 行 |
@@ -34,12 +34,14 @@
 | [1.7.23](#1723) | 修复 | 增加 xuexitong.com 域名匹配 |
 | 1.7.x 及更早 | 基础 | 题目提取、题型分区、富文本、多格式导出、错题、独立题库、暗色模式等 |
 
-### 1.11.15
+### 2.0.0
+
+> **为什么跳大版本**：本次引入了新的题目数据结构（`subQuestions[]`），并删除了旧字段 `readingGroup` / `clozeGroup` / `matchingGroup`。题量统计口径随之改变 —— 带小题的题型从「拆成多道」变成「整题 1 道」，同一份页面的提取题数会变少（实测作业页 76 → 62，与官方一致）。**升级后建议重新提取，不要拿旧版题库与新版题库做逐题比对。** 老题库仍可正常读取与导出。
 
 | 类型 | 内容 |
 | --- | --- |
 | 新增 | **自测区 / 考试作答页自动拉全卷**：这两类页面（`/exam-ans/exam/test/reVersionTestStartNew`，自测多一个 `selftestMode=1`）每页只渲染 1 道题，且「整卷预览」按钮被 CSS 压成 0×0 用户点不到，旧实现在这里只能提到当前这 1 题。现在改为后台打两个接口：接口 A `GET /exam-ans/mooc2/exam/preview` 一次拿全卷题干 / 选项 / 题型 / 题号（无答案）；接口 B `GET /exam-ans/exam/test/reVersionTestStartNew?answeredView=1&start=N` 逐题拿 `.eye_over` 里的「我的答案 / 正确答案 / 答案解析 / 难易度」。两个接口都只用页面隐藏域里现成的参数，全程纯 GET，**不调 `submitForm`、不写任何作答记录，未交卷也能拿到答案**（接口 B 不校验交卷状态）。参数缺一即废：`enc` / `examRelationAnswerId` / `remainTimeParam` / `relationAnswerLastUpdateTime` 缺任一个返回 1.1KB 提示页 0 题，缺 `newMooc` 则 200KB 但 0 题。逐题请求限 **6 并发**（`XXT_EXAM_FETCH_CONCURRENCY`），单卷上限 500 题。 |
-| 修复 | **带小题的题型从「拆成多道」改为「整题 1 道 + `subQuestions[]」**：改造前阅读理解 / 完形填空 / 共用选项题 / 配比选择题都被拆成多道独立题目，题量比学习通官方多（实测作业页 76 题 vs 官方 62 题），用户以为提取有问题。现在一道复合题 = 1 个 question 对象，小题挂在 `subQuestions[]` 上，只在导出 / 预览 / 编辑器里展开成 `(1)(2)(3)`。题量、题号、错题统计全部按整题粒度算；配比题半对（`groupJudge === 'partial'`）不计错题。实测三份真实 fixture 题量均与官方一致：作业 62 题、考试 24 题、配比 4 题。 |
+| 破坏性变更 | **带小题的题型从「拆成多道」改为「整题 1 道 + `subQuestions[]」**：改造前阅读理解 / 完形填空 / 共用选项题 / 配比选择题都被拆成多道独立题目，题量比学习通官方多（实测作业页 76 题 vs 官方 62 题），用户以为提取有问题。现在一道复合题 = 1 个 question 对象，小题挂在 `subQuestions[]` 上，只在导出 / 预览 / 编辑器里展开成 `(1)(2)(3)`。题量、题号、错题统计全部按整题粒度算；配比题半对（`groupJudge === 'partial'`）不计错题。实测三份真实 fixture 题量均与官方一致：作业 62 题、考试 24 题、配比 4 题。旧字段 `readingGroup` / `clozeGroup` / `matchingGroup` 已删除。 |
 | 修复 | **考试阅卷页 24 题只提到 23 题**：新版阅卷页（`reVersionPaperMarkContentNew`）整页所有题目都装在**同一个** `div.mark_item.ans-cc` 里，15 个 `h2.type_tit` 和 24 个 `div.questionLi` 全是它的直接子节点（平铺）。旧实现 `markItem.querySelector('.type_tit')` 永远只能取到第一个分区标题「一. 单选题」，导致后面所有分区串到单选组、题号全为 0。现在改为逐题用自己的 `.mark_name .colorShallow` 定桶、题号从 `h3.mark_name` 取。 |
 | 修复 | **整卷预览页只解析出 20 / 24 题**：阅读理解（#13 / #14）、共用选项题（#23）、选词填空（#24）的 `h3.mark_name` 里只有题号和题型标签，**没有题干** —— 题干分别在 `.reading_answer > .reader_answer_tit`、`.fillBlanksChoose > .textContent` 里。`hasRichContent` 判空后直接 `return` 整题丢弃。现在新增 `extractExamQuestionStemContent` / `examCompositeSubItems` / `examSubStemContent` / `buildExamCompositeQuestion` / `buildExamFillBlanksQuestion` 专门处理这两类结构。 |
 | 修复 | **题型标签带分数但无逗号时剥不干净**：`(填空题 5.0分)` 这类写法里分数前没有逗号，旧正则要求 `[,，]\s*\d+分`，导致整段标签被当成题干。现在把逗号改为可选。 |

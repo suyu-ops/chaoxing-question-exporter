@@ -10,7 +10,7 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-1.11.15-7c3aed.svg" alt="Version 1.11.15"></a>
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-2.0.0-7c3aed.svg" alt="Version 2.0.0"></a>
 <img src="https://img.shields.io/badge/lines-17511-6366f1.svg" alt="17511 lines">
 <img src="https://img.shields.io/badge/assertions-1123-059669.svg" alt="1123 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
@@ -294,7 +294,7 @@
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
-| [1.11.15](./CHANGELOG.md#11115) | 新增 · 修复 | 自测区 / 考试作答页后台拉全卷（6 并发，未交卷也能提答案）；带小题的题型改为「整题 1 道 + `subQuestions[]`」，题量与官方一致；考试阅卷页 24 题只提 23 题 |
+| [2.0.0](./CHANGELOG.md#200) | 破坏性变更 · 新增 | **带小题的题型改为「整题 1 道 + `subQuestions[]`」**，题量口径与学习通官方一致（升级后建议重新提取）；自测区 / 考试作答页后台拉全卷（6 并发，未交卷也能提答案）；考试阅卷页 24 题只提 23 题 |
 | [1.11.14](./CHANGELOG.md#11114) | 修复 | 多选题选项全部丢失：字母标签是 `num_option_dx`，`extractOptionFromAnswerBg` 写死 `.num_option` 匹配不到 |
 | [1.11.13](./CHANGELOG.md#11113) | 修复 | 阅读理解题型未适配：共用题干 + 多个小题被压成 1 道题，10 道小题只剩 3 条待归类，且 myAnswer 全空 |
 | [1.11.12](./CHANGELOG.md#11112) | 修复 | 课程页里设置弹窗的开关变成 0×0、导出弹窗的格式单选与选项复选框全部消失 |

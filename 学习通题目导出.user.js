@@ -2,7 +2,7 @@
 // @name         学习通全题型一键提取导出（AI 一键补全答案和解析）
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      1.11.15
+// @version      2.0.0
 // @run-at       document-start
 // @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
