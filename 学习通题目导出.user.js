@@ -10059,7 +10059,6 @@ Typr["U"] = {
   // relationAnswerLastUpdateTime 缺任一个 → 返回 1.1KB「提示」页 0 题；
   // 缺 newMooc → 200KB 但 0 题。
   const XXT_EXAM_FETCH_CONCURRENCY = 6;
-  const XXT_EXAM_MAX_QUESTIONS = 500;
 
   // 读取作答页隐藏域里的试卷参数。缺关键项即视为「不是作答页」。
   function readExamAnsweringParams(root) {
@@ -10242,8 +10241,12 @@ Typr["U"] = {
     if (mine) {
       q.myAnswer = mine;
     } else {
-      // 兜底：已保存的作答值在隐藏 input[name^="answer"] 里。
-      const saved = qEl.querySelector('input[name^="answer"]');
+      // 兜底：已保存的作答值在隐藏 input[name="answer<题号>"] 里。
+      // 必须限定 name 后面是数字：作答页还有一个 id/name 都叫 answeredView 的
+      // 隐藏域（value="1"），旧实现用 input[name^="answer"] 会先命中它，
+      // 把「未作答」读成「我的答案 = 1」，与正确答案比对后整卷全判错题。
+      const saved = Array.from(qEl.querySelectorAll('input[name]')).find(input =>
+        /^answer\d+$/.test(String(input.getAttribute('name') || '').trim()));
       const value = saved ? String(saved.value || saved.getAttribute('value') || '').trim() : '';
       if (value) q.myAnswer = value;
     }
@@ -10503,32 +10506,6 @@ Typr["U"] = {
     };
   }
 
-  // 降级路径：全卷预览接口不可用时，纯粹靠接口 B 逐题探测。
-  // 每页自带题干+选项+答案，单接口就够用，代价是拿不到权威总题数。
-  // 按 6 个一批推进，遇到空页或 questionId 重复即判定到卷末。
-  async function probeExamQuestionsByStart(base, params, onProgress) {
-    const out = [];
-    const seen = new Set();
-    const batchSize = XXT_EXAM_FETCH_CONCURRENCY;
-    for (let offset = 0; offset < XXT_EXAM_MAX_QUESTIONS; offset += batchSize) {
-      const starts = Array.from({ length: batchSize }, (_, i) => offset + i);
-      const htmls = await xxtPoolRun(starts, batchSize, start =>
-        xxtFetchExamHtml(buildExamQuestionUrl(base, params, start)));
-      let reachedEnd = false;
-      for (let i = 0; i < starts.length; i++) {
-        const parsed = htmls[i] ? parseExamPaperQuestions(parseExamHtmlDocument(htmls[i])) : [];
-        if (!parsed.length) { reachedEnd = true; break; }
-        const question = parsed[0];
-        if (question.qid && seen.has(question.qid)) { reachedEnd = true; break; }
-        if (question.qid) seen.add(question.qid);
-        out.push(question);
-        if (onProgress) onProgress('probe', out.length, 0);
-      }
-      if (reachedEnd) break;
-    }
-    return out;
-  }
-
   // 整卷数据缓存：作答页每翻一题都是一次整页跳转，自动提取会在每一页都重新
   // 打 81 个请求。这里按「试卷 + 作答记录」缓存整卷结果，命中时只把当前页这
   // 一题的「我的答案」刷新一遍（用户刚作答的内容），不再重新拉全卷。
@@ -10596,38 +10573,34 @@ Typr["U"] = {
     }
 
     report('paper', 0, 0);
+    // 强制走整卷阅览接口（/mooc2/exam/preview）。它一次性给全卷题干/选项/题号/分值，
+    // 题量与官方一致；作答页只渲染 1 题，「整卷阅览」按钮又被压成 0×0 点不到。
+    // 旧实现在预览接口拿不到题时会降级到 probeExamQuestionsByStart（逐题探测），
+    // 得到的是一份没有权威总题数的「猜测卷」，与官方题量对不上 → 已删除该降级。
     const previewHtml = await xxtFetchExamHtml(buildExamPreviewUrl(base, params));
     const baseList = previewHtml
       ? parseExamPaperQuestions(parseExamHtmlDocument(previewHtml))
       : [];
-    // 只拿到 1 题无法与「作答页本身就是 1 题」区分开，视为预览接口失败。
-    if (baseList.length >= 2) {
-      const total = baseList.length;
-      let done = 0;
-      const answerList = await xxtPoolRun(
-        baseList.map(question => question.startIndex),
-        XXT_EXAM_FETCH_CONCURRENCY,
-        async start => {
-          const html = await xxtFetchExamHtml(buildExamQuestionUrl(base, params, start));
-          done++;
-          report('answer', done, total);
-          if (!html) return null;
-          const parsed = parseExamPaperQuestions(parseExamHtmlDocument(html));
-          return parsed.length ? parsed[0] : null;
-        }
-      );
-      const merged = mergeExamPaperAnswers(baseList, answerList.filter(Boolean));
-      const result = buildExamPaperExtractResult(merged, 'preview');
-      if (result) {
-        writeExamPaperCache(params, merged);
-        return result;
-      }
-    }
+    if (!baseList.length) return null;
 
-    const probed = await probeExamQuestionsByStart(base, params, report);
-    const probeResult = buildExamPaperExtractResult(probed, 'probe');
-    if (probeResult) writeExamPaperCache(params, probed);
-    return probeResult;
+    const total = baseList.length;
+    let done = 0;
+    const answerList = await xxtPoolRun(
+      baseList.map(question => question.startIndex),
+      XXT_EXAM_FETCH_CONCURRENCY,
+      async start => {
+        const html = await xxtFetchExamHtml(buildExamQuestionUrl(base, params, start));
+        done++;
+        report('answer', done, total);
+        if (!html) return null;
+        const parsed = parseExamPaperQuestions(parseExamHtmlDocument(html));
+        return parsed.length ? parsed[0] : null;
+      }
+    );
+    const merged = mergeExamPaperAnswers(baseList, answerList.filter(Boolean));
+    const result = buildExamPaperExtractResult(merged, 'preview');
+    if (result) writeExamPaperCache(params, merged);
+    return result;
   }
 
   // 从指定文档/根节点提取题目（支持 .mark_item、.questionLi、.TiMu.newTiMu 三种结构，富文本版本）
