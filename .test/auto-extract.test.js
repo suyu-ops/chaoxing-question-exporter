@@ -59,7 +59,11 @@ check('去抖', /if \(autoExtractTimer\) clearTimeout\(autoExtractTimer\);/.test
 check('MutationObserver 探测', /const autoExtractObserver = new MutationObserver\(/.test(src), true);
 check('延时探测三次', /\[800, 2000, 4000\]\.forEach\(delay => scheduleAutoExtract\(delay\)\);/.test(src), true);
 check('导航重置后重新允许提取',
-  /const resetExtractedViewWithAuto = \(\) => \{\s*\n\s*resetExtractedView\(\);\s*\n\s*autoExtractLastSignature = '';/.test(src), true);
+  /const resetExtractedViewWithAuto = \(\) => \{\s*\n\s*resetExtractedView\(\);\s*\n\s*autoExtractRetryCount = 0;/.test(src), true);
+check('后台标签页推迟自动提取', /if \(document\.hidden\) \{\s*\n\s*autoExtractDeferredOnVisible = true;/.test(src), true);
+check('回到前台补一次',
+  /document\.addEventListener\('visibilitychange', \(\) => \{\s*\n\s*if \(document\.hidden\) return;/.test(src), true);
+check('已移除死变量 autoExtractLastSignature', /autoExtractLastSignature/.test(src), false);
 
 // ============ 2. 行为验证：不点按钮自动提取 ============
 const fixturePath = path.join(__dirname, 'fixtures', 'work-preview.html');

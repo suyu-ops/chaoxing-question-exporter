@@ -42,14 +42,47 @@ function bankQuestionIdentity(type, question) {
 
 const body = [
   extractFunction(src, 'locateBankQuestionIndex'),
+  extractFunction(src, 'cloneBankQuestionForUndo'),
+  extractFunction(src, 'captureBankAiUndoRecords'),
+  extractFunction(src, 'restoreBankAiUndoRecords'),
   extractFunction(src, 'applyAiReclassification'),
   extractFunction(src, 'applyAiAnswerToBankQuestions')
 ].join('\n\n');
 
 const code = `(function () {
 ${prelude}
+const BANK_AI_UNDO_LIMIT = 3;
+const bankAiUndoStack = [];
+let bankAiUndoGroup = null;
+function beginBankAiUndoGroup(mode, label) {
+  bankAiUndoGroup = { at: new Date().toISOString(), mode: mode || '', label: label || '', records: [] };
+  return bankAiUndoGroup;
+}
+function commitBankAiUndoGroup() {
+  const group = bankAiUndoGroup;
+  bankAiUndoGroup = null;
+  if (!group || !group.records.length) return;
+  bankAiUndoStack.push(group);
+  while (bankAiUndoStack.length > BANK_AI_UNDO_LIMIT) bankAiUndoStack.shift();
+}
+function undoLastBankAiOperation() {
+  const group = bankAiUndoStack.pop();
+  if (!group || !group.records.length) return null;
+  const state = loadQuestionBankState();
+  const active = state.banks.find(bank => bank.id === state.activeBankId) || state.banks[0];
+  if (!active) return null;
+  const restored = restoreBankAiUndoRecords(active, group.records);
+  active.updatedAt = new Date().toISOString();
+  saveQuestionBankState(state);
+  return { restored, total: group.records.length, label: group.label || group.mode };
+}
 ${body}
-return { applyAiAnswerToBankQuestions, bankQuestionIdentity, setState(s) { __state = s; }, getState() { return __state; } };
+return {
+  applyAiAnswerToBankQuestions, bankQuestionIdentity, locateBankQuestionIndex,
+  captureBankAiUndoRecords, restoreBankAiUndoRecords, undoLastBankAiOperation,
+  bankAiUndoStack, beginBankAiUndoGroup, commitBankAiUndoGroup,
+  setState(s) { __state = s; }, getState() { return __state; }
+};
 })()`;
 
 const api = eval(code);

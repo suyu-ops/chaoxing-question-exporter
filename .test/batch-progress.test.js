@@ -202,6 +202,20 @@ function makeRun(overrides = {}) {
   check('恢复时对齐真实任务点', /scanChapterTestEntries\(\)/.test(src) && /byKnowledge/.test(src), true);
   check('有恢复提示文案', src.includes('检测到上次未完成的整门课提取'), true);
   check('全新开始清旧档', /if \(!shouldResume\) clearBatchProgress\(\);/.test(src), true);
+  // 章内断点：nextIndex 只在本章处理完时推进。
+  check('章内暂停不推进 nextIndex', /if \(!run\.stopped\) run\.nextIndex = index \+ 1;\s*\n\s*scheduleBatchProgressSave\(run\);/.test(src), true);
+  check('恢复时搬回 entry.tasks', /if \(!match\.tasks && Array\.isArray\(saved\.tasks\) && saved\.tasks\.length\)/.test(src), true);
+  check('有 tasks 对齐函数', /function alignSavedBatchTasks\(/.test(src), true);
+  check('resolveBatchTaskPointTasks 会重建 nativeTab', /alignSavedBatchTasks\(entry, savedTasks\)/.test(src), true);
+  check('重扫后搬回任务完成状态', /if \(saved\.state && saved\.state !== 'pending'\) task\.state = saved\.state;/.test(src), true);
+  check('存档落盘 entry.tasks', /tasks: Array\.isArray\(entry\.tasks\) \? entry\.tasks\.map\(task => \(\{/.test(src), true);
+  check('存档不落 nativeTab', /nativeTabSignature: task\.nativeTabSignature \|\| ''/.test(src) && !/nativeTab: task\.nativeTab/.test(src), true);
+  check('失败清单收集函数存在', /function recordBatchFailure\(/.test(src), true);
+  check('未发现测验时记入失败清单', /reason: '未发现章节测验任务'/.test(src), true);
+  check('题目超时记入失败清单', /reason: '等待题目超时'/.test(src), true);
+  check('异常记入失败清单', /reason: reason \|\| '未知异常'/.test(src), true);
+  check('存档落盘 failedList', /failedList: Array\.isArray\(run\.failedList\)/.test(src), true);
+  check('恢复时带回 failedList', /failedList: Array\.isArray\(saved\.failedList\)/.test(src), true);
 }
 
 // ==================== 7. 序列化结构完整 ====================
@@ -211,9 +225,111 @@ function makeRun(overrides = {}) {
   check('序列化含 nextIndex', payload.nextIndex, 3);
   check('序列化含 results', !!payload.results && !!payload.results['单选'], true);
   check('序列化不含 DOM 引用', JSON.stringify(payload).includes('__fromScan'), false);
-  check('序列化任务点精简为 6 个字段',
+  check('序列化任务点含章内断点字段',
     Object.keys(payload.taskPoints[0]).sort(),
-    ['detail', 'id', 'knowledgeId', 'label', 'selected', 'state']);
+    ['detail', 'id', 'knowledgeId', 'label', 'selected', 'state', 'tasks']);
+  check('无 tasks 时序列化为空数组', payload.taskPoints[0].tasks, []);
+  check('序列化含 failedList', Array.isArray(payload.failedList), true);
+}
+
+// ==================== 7b. 章内断点（entry.tasks）落盘 ====================
+//
+// 旧实现 serializeBatchRun 丢弃 entry.tasks，而循环末尾又无条件
+// run.nextIndex = index + 1 —— 章内暂停后恢复，该章已提取的测验会被重跑、
+// 剩余测验永久丢失。这是隐性数据丢失。
+{
+  const run = makeRun({
+    selectedTaskPoints: [
+      { id: 'e1', label: '1.1 章节', knowledgeId: 'k1', selected: true, state: 'done' },
+      {
+        id: 'e2', label: '1.2 章节', knowledgeId: 'k2', selected: true, state: 'pending',
+        tasks: [
+          { id: 'e2-native-task-0', label: '1.2 章节 · 章节测验 1', workId: 'w1', jobId: 'j1', nativeTabIndex: 0, nativeTabSignature: 'sig-a', nativeTaskLabel: '章节测验 1', state: 'done', nativeTab: { fakeDomNode: true } },
+          { id: 'e2-native-task-1', label: '1.2 章节 · 章节测验 2', workId: 'w2', jobId: 'j2', nativeTabIndex: 1, nativeTabSignature: 'sig-b', nativeTaskLabel: '章节测验 2', state: 'pending', nativeTab: { fakeDomNode: true } }
+        ]
+      }
+    ]
+  });
+  const payload = M.serializeBatchRun(run);
+  const saved = payload.taskPoints[1];
+  check('章内 tasks 被落盘', Array.isArray(saved.tasks) && saved.tasks.length, 2);
+  check('tasks 完成状态保留', saved.tasks[0].state, 'done');
+  check('tasks 未完成状态保留', saved.tasks[1].state, 'pending');
+  check('tasks 保留 nativeTabSignature', saved.tasks[0].nativeTabSignature, 'sig-a');
+  check('tasks 保留 nativeTabIndex', saved.tasks[1].nativeTabIndex, 1);
+  check('tasks 保留 workId/jobId', saved.tasks[0].workId, 'w1');
+  check('tasks 不含 nativeTab DOM 引用', saved.tasks.every(task => task.nativeTab === undefined), true);
+  check('整个存档不含 DOM 引用', JSON.stringify(payload).includes('fakeDomNode'), false);
+
+  // failedList 落盘
+  const withFail = makeRun({
+    failedList: [{ chapterIndex: 2, chapterLabel: '1.3 章节', knowledgeId: 'k3', reason: '无法导航', at: '2026-01-01T00:00:00.000Z' }]
+  });
+  const p2 = M.serializeBatchRun(withFail);
+  check('failedList 被落盘', p2.failedList.length, 1);
+  check('failedList 保留原因', p2.failedList[0].reason, '无法导航');
+  check('failedList 保留章节标签', p2.failedList[0].chapterLabel, '1.3 章节');
+}
+
+// ==================== 8. 清除存档会取消挂起的防抖写入 ====================
+//
+// 旧实现 clearBatchProgress 只清存储、不清 batchProgressWriter 定时器：
+// 跑完清档后，那一次 400ms 后的延迟写入会把旧进度重新写回去，
+// 表现为“跑完了但又冒出上次的存档 / 提示恢复”。
+{
+  // 重新装配一个 clearTimeout 真正生效的模块。
+  const realTimers = [];
+  const p2 = [
+    'const __store = new Map();',
+    prelude
+      .replace('const setTimeout = (fn) => { fn(); return 1; };', 'const setTimeout = (fn, ms) => { __timers.push(fn); return __timers.length; };')
+      .replace('const clearTimeout = () => {};', 'const clearTimeout = (id) => { if (id) __timers[id - 1] = null; };'),
+    'const __timers = [];',
+    ...needed.map(extract),
+    'module.exports = { saveBatchProgress, loadBatchProgress, clearBatchProgress, scheduleBatchProgressSave, __store, __timers };'
+  ].join('\n\n');
+  const mp2 = path.join(__dirname, '.build-progress-timers.js');
+  fs.writeFileSync(mp2, p2);
+  delete require.cache[require.resolve(mp2)];
+  const T = require(mp2);
+
+  T.saveBatchProgress(makeRun());
+  check('定时器模块：清档前有存档', !!T.loadBatchProgress(), true);
+
+  T.scheduleBatchProgressSave(makeRun());
+  check('定时器模块：防抖写入已挂起', T.__timers.filter(Boolean).length, 1);
+
+  T.clearBatchProgress();
+  check('定时器模块：清档后存档为空', T.loadBatchProgress(), null);
+  check('定时器模块：挂起的写入被取消', T.__timers.filter(Boolean).length, 0);
+
+  // 手动触发一次，确认真的不会再写回去。
+  T.__timers.forEach(fn => { if (fn) fn(); });
+  check('定时器模块：取消后不会再写回旧进度', T.loadBatchProgress(), null);
+
+  fs.unlinkSync(mp2);
+}
+
+// ==================== 9. 死 UI 已整块移除 ====================
+//
+// #xxt-batch-progress-card 的 CSS 默认 display:none，showBatchProgressCard
+// 却执行 classList.remove('open') —— 该卡片永不显示，是一块死 UI。
+// 源码注释已明确「进度统一显示在已打开的主面板中，不再额外遮住课程内容」，
+// 因此整块移除而不是改成 add('open')（那会引入遮挡课程内容的浮窗）。
+{
+  check('已移除 batchProgressCard 变量', /batchProgressCard/.test(src), false);
+  check('已移除 showBatchProgressCard', /showBatchProgressCard/.test(src), false);
+  check('已移除 hideBatchProgressCard', /hideBatchProgressCard/.test(src), false);
+  check('已移除进度卡片 CSS', /xxt-batch-progress-card/.test(src), false);
+  check('已移除 xxt-batch-card-* 样式', /xxt-batch-card-/.test(src), false);
+  check('弹层守护忽略正则已不含进度卡片',
+    /const XXT_BLOCKING_LAYER_IGNORE = \/#xxt-panel\|#xxt-\.\*-modal\/;/.test(src), true);
+  check('弹层守护 closest 已不含进度卡片',
+    /node\.closest && node\.closest\('#xxt-panel'\)\)\) continue;/.test(src), true);
+  check('自身 UI 选择器已不含进度卡片',
+    /'#xxt-batch-progress-card'/.test(src), false);
+  check('进度仍写主面板批量弹窗', /batchProgress\.textContent = message;/.test(src), true);
+  check('进度仍写主面板实时进度条', /updateBatchLiveProgress\(message, detail, completed, total\);/.test(src), true);
 }
 
 fs.unlinkSync(modulePath);

@@ -23,7 +23,7 @@ global.MouseEvent = window.MouseEvent;
 const prelude = [
   'const unsafeWindow = undefined;',
   'const XXT_BLOCKING_LAYER_TEXT = /还有任务点未完成|任务点未完成|是否去完成|尚未完成/;',
-  'const XXT_BLOCKING_LAYER_IGNORE = /#xxt-panel|#xxt-.*-modal|#xxt-batch-progress-card/;',
+  'const XXT_BLOCKING_LAYER_IGNORE = /#xxt-panel|#xxt-.*-modal/;',
   'function collectBatchCatalogDocuments(){ return [document]; }',
   'function getBatchHostWindows(){ return [window]; }',
   'function appendBatchLog(msg){ global.__logs = global.__logs || []; global.__logs.push(msg); }',

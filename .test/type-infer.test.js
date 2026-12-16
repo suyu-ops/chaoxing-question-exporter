@@ -193,7 +193,13 @@ const UNSURE = M.QUESTION_BANK_UNSURE;
   check('createPanel 不再断开 observer',
     /if \(observer\) \{ observer\.disconnect\(\); observer = null; \}/.test(src), false);
   check('observer 回调先检查面板是否存在',
-    /if \(document\.getElementById\('xxt-panel'\)\) return;\s*\n\s*if \(initTimer\) clearTimeout\(initTimer\);/.test(src), true);
+    /if \(document\.getElementById\('xxt-panel'\)\) return;\s*\n\s*if \(initTimer\) clearTimeout\(initTimer\);/.test(src) ||
+    /if \(document\.getElementById\('xxt-panel'\) && document\.getElementById\('xxt-float-ball'\)\) return;/.test(src), true);
+  // 最小化悬浮球：面板和球都得在才算正常，任一被删都要重建。
+  check('observer 同时检查悬浮球是否存在',
+    /document\.getElementById\('xxt-float-ball'\)\) return;/.test(src), true);
+  check('createPanel 重建前清掉旧面板/旧球',
+    /document\.querySelectorAll\('#xxt-panel, #xxt-float-ball'\)\.forEach\(node => node\.remove\(\)\);/.test(src), true);
 }
 
 fs.unlinkSync(modulePath);

@@ -25,7 +25,13 @@ const src = fs.readFileSync(path.join(__dirname, '..', '学习通题目导出.us
     /const matched = value\.match\(XXT_TYPE_LABEL_BRACKET_RE\);\s*\n\s*return matched \? detectTypeFromText\(matched\[0\]\) : null;/.test(src), true);
   check('mark_item 不再拿前 60 字符当标签源',
     /const sectionType = typeTit\s*\n?\s*\? resolveExtractType\(typeTit\.textContent \|\| ''\)\s*\n?\s*: QUESTION_BANK_UNSURE;/.test(src), true);
-  check('已移除 slice(0, 60) 兜底', /\.slice\(0, 60\)/.test(src), false);
+  // 只在提取路径里查：弹窗/列表 UI 也可能用 slice(0, 60) 做「仅显示前 N 条」，
+  // 那是展示逻辑，与题型判定无关，不能算回归。
+  const extractFromRootSrc = src.slice(
+    src.indexOf('function extractFromRoot('),
+    src.indexOf('function extractFromIframesRecursive(')
+  );
+  check('已移除 slice(0, 60) 兜底', /\.slice\(0, 60\)/.test(extractFromRootSrc), false);
   check('阅卷页标题走正文源',
     /resolveExtractType\(\s*\n?\s*`\$\{detectTypeFromBodyText\(titleText\) \|\| ''\} \$\{findQuestionTypeText\(questionEl, titleEl\)\}`\s*\n?\s*\)/.test(src), true);
   check('TiMu 题干走正文源', /detectTypeFromBodyText\(qtContent\.textContent \|\| ''\)/.test(src), true);

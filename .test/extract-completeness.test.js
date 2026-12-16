@@ -54,7 +54,7 @@ check('成功后重置计数', /autoExtractRetryCount = 0;/.test(src), true);
 check('超限后提示手动提取',
   /showStatus\(els, '自动提取未获得完整题目，请手动点击“提取本页题目”', 'warn'\);/.test(src), true);
 check('导航重置时重置重试计数',
-  /resetExtractedView\(\);\s*\n\s*autoExtractLastSignature = '';\s*\n\s*autoExtractRetryCount = 0;/.test(src), true);
+  /resetExtractedView\(\);\s*\n\s*autoExtractRetryCount = 0;\s*\n\s*scheduleAutoExtract\(1200\);/.test(src), true);
 check('runPanelExtraction 成功时返回数据',
   /els\.btnExtract\.textContent = '重新提取';\s*\n\s*return extractedData;/.test(src), true);
 
