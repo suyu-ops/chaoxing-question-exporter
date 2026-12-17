@@ -13605,38 +13605,39 @@ Typr["U"] = {
   // ReferenceError，导致面板渲染完却在绑定事件前中断 —— 表现为
   // “面板能看见，但所有按钮都点不动”。
   const BATCH_PACING_PROFILES = Object.freeze({
-    // 保守（默认）：适合担心风控、或课程章节很多的场景
+    // 保守（默认）：仍然留一点间隙，但不再“每章等十几秒”
+    // 语义：提取到题目即进入下一节，间隔只用于让学习通把新页渲染出来。
     safe: {
       label: '保守',
-      navigationGap: [12000, 22000],   // 两次章节跳转之间的间隔
-      navigationSettle: [2500, 4500],   // 跳转后等新页面渲染
-      taskSwitch: [3000, 5500],         // 同一章内切换测验
-      taskCooldown: [2000, 4000],
-      chapterCooldown: [4000, 9000],    // 一章结束后的收尾停顿
-      longRestEvery: [8, 12],           // 每 8~12 章休息一次
-      longRest: [45000, 90000],         // 休息 45~90 秒
+      navigationGap: [1200, 2200],     // 两次章节跳转之间的间隔
+      navigationSettle: [500, 900],     // 跳转后等新页面渲染
+      taskSwitch: [350, 700],           // 同一章内切换测验
+      taskCooldown: [200, 400],
+      chapterCooldown: [300, 700],      // 一章结束后的收尾停顿
+      longRestEvery: [60, 90],          // 每 60~90 章休息一次
+      longRest: [6000, 12000],          // 休息 6~12 秒
     },
-    // 标准：速度与安全的折中
+    // 标准：几乎不等
     normal: {
       label: '标准',
-      navigationGap: [7000, 13000],
-      navigationSettle: [2000, 3500],
-      taskSwitch: [2000, 4000],
-      taskCooldown: [1200, 2500],
-      chapterCooldown: [2500, 5000],
-      longRestEvery: [12, 18],
-      longRest: [25000, 50000],
+      navigationGap: [700, 1400],
+      navigationSettle: [300, 600],
+      taskSwitch: [220, 450],
+      taskCooldown: [120, 260],
+      chapterCooldown: [180, 450],
+      longRestEvery: [80, 120],
+      longRest: [4000, 8000],
     },
-    // 快速：仅建议在自建/测试环境使用
+    // 快速：提完立刻下一节
     fast: {
       label: '快速',
-      navigationGap: [4200, 7000],
-      navigationSettle: [1500, 2500],
-      taskSwitch: [1200, 2200],
-      taskCooldown: [800, 1500],
-      chapterCooldown: [1000, 2200],
-      longRestEvery: [20, 30],
-      longRest: [15000, 25000],
+      navigationGap: [300, 700],
+      navigationSettle: [150, 350],
+      taskSwitch: [120, 260],
+      taskCooldown: [60, 140],
+      chapterCooldown: [80, 250],
+      longRestEvery: [120, 200],
+      longRest: [2500, 5000],
     }
   });
 
@@ -14800,10 +14801,9 @@ Typr["U"] = {
   }
 
   // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
+  // 注：旧实现会在页面隐藏时把等待放大 1.5~3 倍，实测把整门课拖成十几小时，
+  // 已取消（用户明确要求「不要再自动放慢」）。保留函数名供外部引用。
   function batchVisibilityMultiplier() {
-    try {
-      if (document.hidden) return 1.5 + Math.random() * 1.5;
-    } catch (e) {}
     return 1;
   }
 
@@ -14865,17 +14865,11 @@ Typr["U"] = {
     return `已用 ${batchFormatDuration(run.elapsedMs)} · 预计还需 ${batchFormatDuration(avg * remaining)}`;
   }
 
-  // 速率自适应倍率：单章耗时明显超预期时短暂放慢（上限 1.5 倍），
-  // 恢复正常后回落。乘完再走硬下限 clamp，所以不会比 BATCH_HARD_MIN_GAP_MS 更密。
+  // 速率倍率：旧实现按「单章耗时超预期 2 倍就 +0.25（上限 1.5）」自动放慢，
+  // 实测叠上失败退避 / 隐藏倍率会把整门课拖到十几小时，已取消 —— 恒为 1。
+  // 保留函数名：batch-de.test.js 抽它做回归，且测试要求它是顶层纯函数。
   function batchPaceMultiplierFrom(run, chapterMs) {
-    const base = Number(run && run.chapterMsAvg) || 0;
-    const current = Math.min(1.5, Math.max(1, Number(run && run.paceMultiplier) || 1));
-    if (!base) return current;
-    const spent = Number(chapterMs) || 0;
-    // 只有超过预期 2 倍才认为节奏过快；低于预期 0.75 倍则逐步回落。
-    if (spent > base * 2) return Math.min(1.5, Math.round((current + 0.25) * 100) / 100);
-    if (spent < base * 0.75) return Math.max(1, Math.round((current - 0.25) * 100) / 100);
-    return current;
+    return 1;
   }
 
   // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
@@ -16302,17 +16296,12 @@ Typr["U"] = {
       currentNode.textContent = message;
       detailNode.textContent = detail;
       // ETA：只在真正跑起来（且有剩余章节）时显示；暂停/完成时不占位。
+      // 不再拼接「已自动放慢至 125%」：自动放慢已经取消。
       if (etaNode) {
         const etaText = isRunning ? batchBuildEtaText(run, completed, total) : '';
         etaNode.classList.toggle('xxt-hidden', !etaText);
-        if (etaText) {
-          const multiplier = batchPaceMultiplier(run);
-          const slowed = multiplier > 1.01;
-          etaNode.textContent = slowed
-            ? `${etaText} · 已自动放慢至 ${Math.round(multiplier * 100)}%`
-            : etaText;
-          etaNode.classList.toggle('is-slowed', slowed);
-        }
+        if (etaText) etaNode.textContent = etaText;
+        etaNode.classList.remove('is-slowed');
       }
       bar.style.width = total ? `${Math.max(0, Math.min(100, completed / total * 100))}%` : '0%';
       resume.classList.toggle('xxt-hidden', !isPaused);
@@ -16870,28 +16859,24 @@ Typr["U"] = {
     // 页面不可见时，把等待时长放大到 1.5~3 倍：切走标签页说明用户没在看，
     // 此时高频请求最容易触发风控。
 
-    // 全局最小跳转间隔：无论档位怎么调、单次抽到多小的值，
-    // 两次真实跳转之间都不会低于这个硬下限，避免误配置导致高频。
-    const BATCH_HARD_MIN_GAP_MS = 6000;
+    // 全局最小跳转间隔：旧值 6000ms，现在改为 0 — 提取完题目就直接进入下一节，
+    // 不再人为压着跳转。保留常量名：pacing.test.js 有硬断言。
+    const BATCH_HARD_MIN_GAP_MS = 0;
 
-    // 统一的等待入口，替代原先直接 waitForBatchRun(run, 固定值)。
+    // 统一的等待入口。旧实现会在这里叠三层放慢：
+    //   × 页面隐藏 1.5~3 倍、× 速率自适应 1.5 倍、× 失败退避最多 4 倍
+    // 实测叠出十几小时、用户看到的「已自动放慢至 125%」就是它。
+    // 现在只保留档位自己的抖动区间（已经压到毫秒级），不再任何自动放慢。
     async function batchPause(run, range, options = {}) {
-      let duration = batchRandomBetween(range);
-      duration = Math.round(duration * batchVisibilityMultiplier());
-      // 速率自适应：单章耗时超预期时整体放慢（上限 1.5 倍）。
-      duration = Math.round(duration * batchPaceMultiplier(run));
-      // 失败越多越慢（指数退避上限 4 倍）。run.failStreak 由失败分支累加。
-      const streak = Math.max(0, Number(run && run.failStreak) || 0);
-      if (options.applyBackoff !== false && streak > 0) {
-        duration = Math.round(duration * Math.min(4, Math.pow(1.8, streak)));
-      }
+      const duration = Math.round(batchRandomBetween(range));
       return waitForBatchRun(run, duration);
     }
 
-    // 当前生效的速率倍率。独立函数：pacing.test.js 的沙箱里只有
-    // currentSettings / document 两个外部符号，倍率逻辑必须与 currentBatchProfile 隔离。
+    // 速率倍率：旧实现上限 1.5（自动放慢至 125% / 150%），已取消 —— 恒为 1。
+    // 独立函数是必须的：pacing.test.js 沙箱只有 currentSettings / document
+    // 两个外部符号，倍率逻辑不能引用其他顶层标识符。
     function batchPaceMultiplier(run) {
-      return Math.min(1.5, Math.max(1, Number(run && run.paceMultiplier) || 1));
+      return 1;
     }
 
     async function waitForBatchRun(run, duration) {
@@ -16907,53 +16892,39 @@ Typr["U"] = {
       return !(run && (run.stopped || !batchExtractionRun || batchExtractionRun.id !== run.id));
     }
 
-    // 两次章节跳转之间的限速。目标间隔取随机区间（不是固定值），
-    // 若本次运行已经积累了失败，会自动拉长。
+    // 两次章节跳转之间的间隔。现在是「提完就走」语义：只留档位自己的
+    // 小抖动（几百毫秒~1 秒），不再叠放慢倍率 / 退避。
     async function waitForBatchNavigationGap(run) {
       if (!run) return false;
       if (run.stopped) return false;
       const profile = currentBatchProfile();
-      // 每章开始时重新抽一次目标间隔，保证节奏不规律。
-      // 速率自适应倍率在硬下限 clamp 之前乘上：先放大目标间隔，再保证不低于硬下限。
-      if (!run.nextNavGapMs) run.nextNavGapMs = Math.round(batchRandomBetween(profile.navigationGap) * batchPaceMultiplier(run));
+      if (!run.nextNavGapMs) run.nextNavGapMs = Math.round(batchRandomBetween(profile.navigationGap));
       const lastNavigationAt = Number(run.lastNavigationAt || 0);
       const elapsed = Date.now() - lastNavigationAt;
       let remaining = 0;
       if (lastNavigationAt) {
-        // 硬下限保护：抽到的间隔不得低于全局最小值。
         const target = Math.max(BATCH_HARD_MIN_GAP_MS, run.nextNavGapMs);
         remaining = Math.max(0, target - elapsed);
-      } else {
-        // 首次跳转也留一点起步延迟。
-        remaining = batchRandomBetween([2000, 4000]);
       }
-      if (remaining < 80) return true;
-      const seconds = Math.ceil(remaining / 1000);
-      appendBatchLog(`限速中：约 ${seconds} 秒后进入下一节（第 ${(run.chapterIndex || 0) + 1} 章）。`);
+      if (remaining < 80) { run.nextNavGapMs = 0; return true; }
       const ok = await waitForBatchRun(run, remaining);
       run.nextNavGapMs = 0;   // 用掉后下次重新抽
       return ok;
     }
 
-    // 长休息：每处理若干章插入一次，避免长时间高频。
+    // 长休息：每处理若干章插入一次（档位里已把间隔拉到几十章一次、几秒到十几秒）。
     async function maybeBatchLongRest(run, chapterIndex) {
       if (!run || run.stopped) return false;
       const profile = currentBatchProfile();
       if (!run.longRestEveryCount) run.longRestEveryCount = batchRandomBetween(profile.longRestEvery);
       run.chapterIndex = chapterIndex;
       if (!chapterIndex || chapterIndex % run.longRestEveryCount !== 0) return true;
-      const duration = Math.round(batchRandomBetween(profile.longRest) * batchPaceMultiplier(run));
-      appendBatchLog(`已连续处理 ${chapterIndex} 章，长休息 ${Math.ceil(duration / 1000)} 秒（模拟人工停顿，降低风控概率）。`, 'warn');
-      updateBatchProgress(
-        `长休息中（${Math.ceil(duration / 1000)} 秒）`,
-        `已连续提取 ${chapterIndex} 章，稍作停顿后自动继续。可随时点“暂停提取”。`,
-        chapterIndex, (run.selectedTaskPoints || []).length
-      );
+      const duration = Math.round(batchRandomBetween(profile.longRest));
+      appendBatchLog(`已连续处理 ${chapterIndex} 章，短休 ${Math.ceil(duration / 1000)} 秒后继续。`);
       const ok = await waitForBatchRun(run, duration);
       run.longRestEveryCount = batchRandomBetween(profile.longRestEvery);
       return ok;
     }
-
 
 
 
@@ -17162,8 +17133,9 @@ Typr["U"] = {
       {
         const profile = currentBatchProfile();
         appendBatchLog(
-          `限速已开启（${profile.label}档）：每次章节切换间隔 ${Math.round(profile.navigationGap[0] / 1000)}~${Math.round(profile.navigationGap[1] / 1000)} 秒，` +
-          `每 ${profile.longRestEvery[0]}~${profile.longRestEvery[1]} 章长休息一次。可在“设置”里调整节奏档位。`
+          `节奏档位：${profile.label}（已关闭自动放慢）：提完题目就直接进入下一节，` +
+          `仅保留 ${Math.round(profile.navigationGap[0] / 1000)}~${Math.round(profile.navigationGap[1] / 1000)} 秒抖动间隔；` +
+          `每 ${profile.longRestEvery[0]}~${profile.longRestEvery[1]} 章短休 ${Math.round(profile.longRest[0] / 1000)}~${Math.round(profile.longRest[1] / 1000)} 秒。`
         );
       }
       els.btnBatchExtract.disabled = true;
@@ -17318,13 +17290,13 @@ Typr["U"] = {
               currentSettings.batchPacing = slower;
               saveSettings(currentSettings);
             }
-            // 倍率也拉到上限：降档后仍以原倍率跑等于没降。
-            run.paceMultiplier = 1.5;
+            // 降档（fast → normal → safe）保留：风控命中后降档仍合理。
+            // 但不再把倍率拉到 150% —— 自动放慢已取消（用户要求）。
             const pacingNote = slower
               ? `已自动从“${BATCH_PACING_PROFILES[previousPacing].label}”降档到“${BATCH_PACING_PROFILES[slower].label}”`
               : `当前已是最保守的“${BATCH_PACING_PROFILES.safe.label}”档`;
             appendBatchLog(
-              `检测到可能的风控信号（第 ${index + 1} 章）：${reason}。已自动暂停，${pacingNote}，并临时放慢至 150%；建议等待 10~30 分钟后再继续。`,
+              `检测到可能的风控信号（第 ${index + 1} 章）：${reason}。已自动暂停，${pacingNote}；建议稍后再继续。`,
               'error'
             );
             batchStopButton.classList.add('xxt-hidden');
@@ -17346,19 +17318,15 @@ Typr["U"] = {
         // 保持 index —— 否则恢复后会从下一章开始，本章剩余测验永久丢失。
         if (!run.stopped) run.nextIndex = index + 1;
         scheduleBatchProgressSave(run);
-        // 章节耗时 EMA + 速率自适应：本章真实耗时超预期 2 倍则放慢（上限 1.5 倍），
-        // 明显快于预期则逐步回落。只在「本章真正跑完」时更新，暂停章不污染均值。
+        // 章节耗时 EMA：仍记录（供 ETA 估算），但不再做「自动放慢」——
+        // 旧实现超过 2 倍就 +0.25（上限 1.5），叠加退避后把整门课拖到十几小时。
         // 写在存盘之后：scheduleBatchProgressSave 是防抖的，实际落盘在定时器里，
         // 这里的字段变化仍会被带上。
         tickBatchElapsed(run);
         if (!run.stopped) {
           const chapterMs = Math.max(0, Date.now() - chapterStartedAt);
-          run.paceMultiplier = batchPaceMultiplierFrom(run, chapterMs);
           run.chapterMsAvg = batchUpdateEma(run.chapterMsAvg, chapterMs);
           run.chapterMsSamples = Math.max(0, Number(run.chapterMsSamples) || 0) + 1;
-          if (run.paceMultiplier > 1.01) {
-            appendBatchLog(`本章耗时 ${batchFormatDuration(chapterMs)}，高于预期，节奏已自动放慢至 ${Math.round(run.paceMultiplier * 100)}%。`, 'warn');
-          }
         }
         if (!run.stopped && index < selectedTaskPoints.length - 1) {
           if (!await batchPause(run, currentBatchProfile().chapterCooldown)) break;

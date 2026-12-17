@@ -59,11 +59,11 @@ const M = require(modulePath);
   const fast = M.BATCH_PACING_PROFILES.fast;
   check('存在三档节奏', Object.keys(M.BATCH_PACING_PROFILES).sort(), ['fast', 'normal', 'safe']);
   check('保守档是默认（currentBatchProfile 未配置时）', ['safe', 'normal', 'fast'].includes(M.currentBatchProfile().key), true);
-  check('保守档每章间隔下限 >= 12 秒', safe.navigationGap[0] >= 12000, true);
+  check('保守档每章间隔已压到 1~2 秒级（提完就走）', safe.navigationGap[0] <= 2000, true);
   check('标准档比保守档快', normal.navigationGap[0] < safe.navigationGap[0], true);
   check('快速档比标准档快', fast.navigationGap[0] < normal.navigationGap[0], true);
-  check('保守档有长休息', Array.isArray(safe.longRest) && safe.longRest[0] >= 45000, true);
-  check('保守档长休息间隔 8~12 章', safe.longRestEvery, [8, 12]);
+  check('保守档不靠长休息拖时间（<=15 秒）', Array.isArray(safe.longRest) && safe.longRest[0] <= 15000, true);
+  check('保守档长休息间隔放宽到 60~90 章', safe.longRestEvery, [60, 90]);
   check('所有区间都是 [min,max] 且 min<=max',
     Object.values(M.BATCH_PACING_PROFILES).every(p =>
       ['navigationGap', 'navigationSettle', 'taskSwitch', 'taskCooldown', 'chapterCooldown', 'longRestEvery', 'longRest']
@@ -88,13 +88,13 @@ const M = require(modulePath);
   check('null 安全', M.batchRandomBetween(null), 0);
 }
 
-// ==================== 3. 页面不可见时放大等待 ====================
+// ==================== 3. 不再因页面隐藏而放慢 ====================
 {
   globalThis.__hidden = true;
   const multipliers = Array.from({ length: 60 }, () => M.batchVisibilityMultiplier());
   globalThis.__hidden = false;
   const visible = Array.from({ length: 60 }, () => M.batchVisibilityMultiplier());
-  check('页面隐藏时等待放大（>=1.5 倍）', multipliers.every(v => v >= 1.5), true);
+  check('页面隐藏时不再放大等待（恒为 1）', multipliers.every(v => v === 1), true);
   check('页面可见时不放大', visible.every(v => v === 1), true);
 }
 
@@ -124,10 +124,10 @@ const M = require(modulePath);
   check('风控信号会暂停任务', /BATCH_RISK_PATTERN\.test\(reason\)/.test(src), true);
   check('风控暂停后标记 stopped', /run\.stopped = true;/.test(src), true);
   check('成功会重置退避', /run\.failStreak = 0/.test(src), true);
-  check('限速日志会告知间隔范围', /限速已开启/.test(src), true);
+  check('启动日志告知已关闭自动放慢', /节奏档位：\$\{profile\.label\}（已关闭自动放慢）/.test(src), true);
   check('设置里能选档位', src.includes('data-pacing="safe"'), true);
   check('档位持久化到设置', src.includes("batchPacing: 'safe'"), true);
-  check('存在跳转硬下限保护', /BATCH_HARD_MIN_GAP_MS\s*=\s*6000/.test(src), true);
+  check('跳转硬下限已放开为 0', /BATCH_HARD_MIN_GAP_MS\s*=\s*0/.test(src), true);
   check('硬下限真的参与计算', /Math\.max\(BATCH_HARD_MIN_GAP_MS, run\.nextNavGapMs\)/.test(src), true);
 }
 
@@ -140,8 +140,8 @@ const M = require(modulePath);
   const rests = Math.floor(chapterCount / avg(p.longRestEvery));
   const totalMs = perChapter * chapterCount + avg(p.longRest) * rests;
   const minutes = totalMs / 60000;
-  check('保守档 44 章耗时应显著变长（>15 分钟）', minutes > 15, true);
-  console.log(`   保守档 44 章预计耗时：约 ${Math.round(minutes)} 分钟（含 ${rests} 次长休息）`);
+  check('保守档 44 章耗时应很短（< 3 分钟）', minutes < 3, true);
+  console.log(`   保守档 44 章预计耗时：约 ${Math.round(minutes * 10) / 10} 分钟（含 ${rests} 次短休）`);
 }
 
 fs.unlinkSync(modulePath);

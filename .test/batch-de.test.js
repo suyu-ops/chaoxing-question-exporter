@@ -136,21 +136,18 @@ const mkQuestion = (overrides = {}) => ({
   check('elapsedMs 缺失按 0', M.batchBuildEtaText({ chapterMsAvg: 60000 }, 1, 2), '已用 0 秒 · 预计还需 1 分');
 }
 
-// ==================== 4. batchPaceMultiplierFrom（D4） ====================
+// ==================== 4. batchPaceMultiplierFrom（已取消自动放慢） ====================
+// 旧实现「耗时超 2 倍就 +0.25（上限 1.5）」已移除：恒为 1。
 {
-  check('无 EMA 时保持当前倍率', M.batchPaceMultiplierFrom({ paceMultiplier: 1.25 }, 999999), 1.25);
+  check('无 EMA 时也不放大', M.batchPaceMultiplierFrom({ paceMultiplier: 1.25 }, 999999), 1);
   check('无 EMA 且无倍率 → 1', M.batchPaceMultiplierFrom({}, 999999), 1);
   check('run 为 null → 1', M.batchPaceMultiplierFrom(null, 999999), 1);
-  check('耗时超 2 倍 → +0.25', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1 }, 21000), 1.25);
-  check('耗时刚好 2 倍不加速（严格大于）', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1 }, 20000), 1);
-  check('耗时低于 0.75 倍 → -0.25', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1.25 }, 7000), 1);
-  check('耗时刚好 0.75 倍不回落（严格小于）', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1.25 }, 7500), 1.25);
-  check('中间区间保持不变', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1.25 }, 12000), 1.25);
-  check('倍率上限 1.5', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1.5 }, 99000), 1.5);
-  check('倍率下限 1', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1 }, 100), 1);
-  check('当前倍率被夹到 1.5 以内', M.batchPaceMultiplierFrom({ chapterMsAvg: 0, paceMultiplier: 9 }, 0), 1.5);
-  check('当前倍率被夹到 1 以上', M.batchPaceMultiplierFrom({ chapterMsAvg: 0, paceMultiplier: 0.2 }, 0), 1);
-  check('chapterMs 缺失按 0 → 回落', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1.25 }, undefined), 1);
+  check('耗时超 2 倍也不放慢', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1 }, 21000), 1);
+  check('耗时刚好 2 倍仍为 1', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1 }, 20000), 1);
+  check('耗时低于 0.75 倍也恒为 1', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1.25 }, 7000), 1);
+  check('存档里的旧倍率 1.5 不再生效', M.batchPaceMultiplierFrom({ chapterMsAvg: 10000, paceMultiplier: 1.5 }, 99000), 1);
+  check('源码不再保留自动放慢日志', /节奏已自动放慢至/.test(src), false);
+  check('源码不再拼接已自动放慢文案', /`\$\{etaText\} · 已自动放慢至/.test(src), false);
 }
 
 // ==================== 5. collectBankTagNames（E7） ====================
