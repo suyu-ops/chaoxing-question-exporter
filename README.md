@@ -10,7 +10,7 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-2.1.8-7c3aed.svg" alt="Version 2.1.8"></a>
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-2.2.0-7c3aed.svg" alt="Version 2.2.0"></a>
 <img src="https://img.shields.io/badge/lines-22380-6366f1.svg" alt="22380 lines">
 <img src="https://img.shields.io/badge/assertions-1774-059669.svg" alt="1774 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
@@ -265,7 +265,7 @@
 
 接任意 OpenAI 兼容服务商 —— 官方、中转、自建、本地跑的模型都行。填到 `/v1` 即可，脚本自动拼 `/chat/completions`。
 
-不知道 API Key 从哪里获取？打开「AI 提供商设置」后，可以通过「购买 / 查看说明」前往第三方 API 服务渠道 [sub.suyuwk.top](https://sub.suyuwk.top)，也可以点「图文配置教程」按截图操作。这个入口不是 OpenAI 官方站点，自定义 Base URL、API Key 和模型的功能仍然保留。
+不知道 API Key 从哪里获取？打开「AI 提供商设置」后，可以通过「购买 / 查看说明」前往第三方 API 服务渠道 [sub.suyuwk.top](https://sub.suyuwk.top)，也可以点「图文配置教程」在脚本面板中查看分步说明和截图。截图按步骤展开时加载；如果图片暂不可用，教程仍会显示文字。这个入口不是 OpenAI 官方站点，自定义 Base URL、API Key 和模型的功能仍然保留，完整教程也可以在本节查看。
 
 使用 AI 补答案、解析或审核时，所选题目的内容会发送到你在设置中选择的 AI 服务商处理。API Key 只保存在本机浏览器，不会随题库导出；不要把密钥发给他人或贴到公开反馈中。
 
@@ -346,6 +346,7 @@
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [2.2.0](./CHANGELOG.md#220) | 改进 | AI 设置内置可展开图文教程，截图按需加载并提供文字说明兜底 |
 | [2.1.9](./CHANGELOG.md#219) | 改进 | 章节搜索和批量勾选、提取前确认、结果汇总、脱敏诊断与 AI 图文教程 |
 | [2.1.8](./CHANGELOG.md#218) | 新增 | AI 设置提供第三方 API 服务渠道入口 |
 | [2.1.7](./CHANGELOG.md#217) | 改进 | 批量提取默认使用快速档，保留已保存的档位 |

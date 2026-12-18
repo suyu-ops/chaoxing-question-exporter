@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      2.1.9
+// @version      2.2.0
 // @run-at       document-start
 // @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -5548,12 +5548,24 @@ label.xxt-dialog-opt {
 .xxt-ai-channel-link { flex:0 0 auto; color:var(--xxt-accent-strong); font-size:11px; font-weight:800; text-decoration:none; white-space:nowrap; }
 .xxt-ai-channel-link:hover { text-decoration:underline; }
 .xxt-ai-channel-actions { flex:0 0 auto; display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:10px; }
-.xxt-ai-guide-link { color:var(--xxt-dlg-text-soft, var(--xxt-text-soft)); font-size:11px; font-weight:700; text-decoration:none; white-space:nowrap; }
+.xxt-ai-guide-link { padding:0; border:0; background:transparent; color:var(--xxt-dlg-text-soft, var(--xxt-text-soft)); font:inherit; font-size:11px; font-weight:700; line-height:1.4; text-decoration:none; white-space:nowrap; cursor:pointer; }
 .xxt-ai-guide-link:hover { color:var(--xxt-accent-strong); text-decoration:underline; }
 @media (max-width:560px) { .xxt-ai-channel-card { align-items:flex-start; flex-direction:column; } .xxt-ai-channel-actions { justify-content:flex-start; } }
 [data-xxt-theme="dark"] .xxt-ai-channel-card { background:rgba(124,92,240,.14); border-color:rgba(167,139,250,.34); }
 [data-xxt-theme="dark"] .xxt-ai-channel-link { color:#c4b5fd; }
 [data-xxt-theme="dark"] .xxt-ai-guide-link { color:#cdd6f4; }
+.xxt-ai-guide-intro { margin-bottom:10px; padding:10px 12px; border:1px solid var(--xxt-dlg-border); border-radius:10px; background:var(--xxt-dlg-surface-soft); color:var(--xxt-dlg-text-soft); font-size:11px; line-height:1.6; }
+.xxt-ai-guide-steps { display:grid; gap:8px; max-height:62vh; overflow:auto; padding-right:2px; }
+.xxt-ai-guide-step { overflow:hidden; border:1px solid var(--xxt-dlg-border); border-radius:11px; background:var(--xxt-dlg-surface); }
+.xxt-ai-guide-step > summary { display:flex; align-items:center; gap:8px; padding:10px 12px; cursor:pointer; font-size:12px; font-weight:800; list-style:none; }
+.xxt-ai-guide-step > summary::-webkit-details-marker { display:none; }
+.xxt-ai-guide-step > summary::before { content:'›'; color:var(--xxt-accent-strong); font-size:17px; transition:transform .16s ease; }
+.xxt-ai-guide-step[open] > summary::before { transform:rotate(90deg); }
+.xxt-ai-guide-step-body { display:grid; gap:8px; padding:0 12px 12px; color:var(--xxt-dlg-text-soft); font-size:11px; line-height:1.55; }
+.xxt-ai-guide-step-body p { margin:0; }
+.xxt-ai-guide-image { display:block; width:100%; max-height:230px; object-fit:contain; border:1px solid var(--xxt-dlg-border); border-radius:8px; background:var(--xxt-dlg-surface-soft); }
+.xxt-ai-guide-image[hidden], .xxt-ai-guide-image-state[hidden] { display:none !important; }
+.xxt-ai-guide-image-state { color:var(--xxt-dlg-text-soft); font-size:10px; }
 [data-xxt-theme="dark"] #xxt-settings-modal .xxt-theme-btn {
   background: #313244; color: #a6adc8; border-color: #45475a;
 }
@@ -7760,6 +7772,7 @@ label.xxt-dialog-opt {
   // 这是用户指定的第三方 API 服务入口。它不是 OpenAI 官方站点，
   // 只作为不知道如何获取 API Key 时的购买 / 说明链接，不改变自定义接口能力。
   const XXT_AI_CHANNEL_URL = 'https://sub.suyuwk.top';
+  const XXT_AI_GUIDE_IMAGE_BASE = 'https://raw.githubusercontent.com/suyu-ops/chaoxing-question-exporter/main/assets/ai-api-guide/';
   // 统一的 HTTP 层：优先 GM_xmlhttpRequest（可绕开 CORS），失败时回退 fetch。
   function xxtAiHttp(options = {}) {
     const { url, method = 'GET', headers = {}, body = null, timeout = 90000 } = options;
@@ -8418,6 +8431,100 @@ label.xxt-dialog-opt {
   // ==================== AI 设置弹窗 ====================
   let xxtAiSettingsDialog = null;
 
+  function openAiSetupGuide() {
+    const imageUrls = new Set();
+    const dialog = xxtOpenDialog({
+      title: 'AI 服务配置图文教程',
+      onClose() {
+        imageUrls.forEach(url => { try { URL.revokeObjectURL(url); } catch (e) {} });
+        imageUrls.clear();
+      },
+      render(body) {
+        body.innerHTML = `
+          <div class="xxt-ai-guide-intro">
+            教程截图展示星夜 API 的操作示例。注册、模型、价格和付款由第三方服务提供，以其网站当前说明为准；你也可以继续使用自己的 OpenAI 兼容服务。使用 AI 功能时，所选题目内容会发送到你配置的服务商处理。
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;">
+              <a href="${XXT_AI_CHANNEL_URL}" target="_blank" rel="noopener noreferrer">打开服务网站 ↗</a>
+              <a href="https://github.com/suyu-ops/chaoxing-question-exporter/blob/main/README.md#ai-api-setup" target="_blank" rel="noopener noreferrer">查看完整教程 ↗</a>
+            </div>
+          </div>
+          <div class="xxt-ai-guide-steps" data-guide-steps>
+            <details class="xxt-ai-guide-step" open data-guide-step="01-register">
+              <summary>1. 注册账号</summary>
+              <div class="xxt-ai-guide-step-body"><p>打开星夜 API 注册账号。邀请码和优惠码是可选项，没有就留空。</p><img class="xxt-ai-guide-image" data-guide-image data-guide-src="01-register.png" alt="星夜 API 注册账号页面" hidden><span class="xxt-ai-guide-image-state" data-guide-image-state role="status">展开步骤后加载截图。</span></div>
+            </details>
+            <details class="xxt-ai-guide-step" data-guide-step="02-recharge">
+              <summary>2. 按需充值或订阅</summary>
+              <div class="xxt-ai-guide-step-body"><p>如需使用付费模型，查看充值与订阅页面的金额和规则，再自行决定是否付款。</p><img class="xxt-ai-guide-image" data-guide-image data-guide-src="02-recharge.png" alt="星夜 API 充值与订阅页面" hidden><span class="xxt-ai-guide-image-state" data-guide-image-state role="status">展开步骤后加载截图。</span></div>
+            </details>
+            <details class="xxt-ai-guide-step" data-guide-step="03-api-keys">
+              <summary>3. 打开 API 密钥页面</summary>
+              <div class="xxt-ai-guide-step-body"><p>登录后从左侧菜单进入「API 密钥」，点击「创建密钥」。</p><img class="xxt-ai-guide-image" data-guide-image data-guide-src="03-api-keys.png" alt="星夜 API 密钥页面" hidden><span class="xxt-ai-guide-image-state" data-guide-image-state role="status">展开步骤后加载截图。</span></div>
+            </details>
+            <details class="xxt-ai-guide-step" data-guide-step="04-create-key">
+              <summary>4. 设置并创建密钥</summary>
+              <div class="xxt-ai-guide-step-body"><p>填写便于识别的名称，按需选择模型分组或限制，再点击创建。可用模型和计费规则以服务商页面为准。</p><img class="xxt-ai-guide-image" data-guide-image data-guide-src="04-create-key.png" alt="创建 API 密钥页面" hidden><span class="xxt-ai-guide-image-state" data-guide-image-state role="status">展开步骤后加载截图。</span></div>
+            </details>
+            <details class="xxt-ai-guide-step" data-guide-step="05-copy-key">
+              <summary>5. 复制并妥善保存密钥</summary>
+              <div class="xxt-ai-guide-step-body"><p>创建后复制 API Key 并保存在自己的设备中。不要把真实密钥发给他人或贴到公开反馈中；教程截图已隐藏密钥内容。</p><img class="xxt-ai-guide-image" data-guide-image data-guide-src="05-copy-key-redacted.png" alt="API 密钥复制位置，密钥内容已隐藏" hidden><span class="xxt-ai-guide-image-state" data-guide-image-state role="status">展开步骤后加载截图。</span></div>
+            </details>
+            <details class="xxt-ai-guide-step" data-guide-step="06-script-settings">
+              <summary>6. 回到脚本填写并测试连接</summary>
+              <div class="xxt-ai-guide-step-body"><p>Base URL 填 <code>https://sub.suyuwk.top/v1</code>，粘贴 API Key，点「一键获取模型」并选择模型，再点「测试连接」。测试通过后保存。使用其他兼容服务时，填写对方提供的地址、密钥和模型即可。</p><img class="xxt-ai-guide-image" data-guide-image data-guide-src="06-script-settings.png" alt="脚本 AI 服务商设置页面" hidden><span class="xxt-ai-guide-image-state" data-guide-image-state role="status">展开步骤后加载截图。</span></div>
+            </details>
+          </div>`;
+
+        const loadStepImage = async step => {
+          const image = step && step.querySelector('[data-guide-image]');
+          const state = step && step.querySelector('[data-guide-image-state]');
+          if (!image || !state || image.dataset.loading || image.dataset.loaded) return;
+          const filename = image.dataset.guideSrc || '';
+          if (!/^\d{2}-[a-z-]+\.png$/.test(filename)) return;
+          image.dataset.loading = '1';
+          state.hidden = false;
+          state.textContent = '截图加载中…';
+          const blob = await fetchImageBytesViaGm(XXT_AI_GUIDE_IMAGE_BASE + filename, 10000);
+          delete image.dataset.loading;
+          if (!body.isConnected) return;
+          if (!(blob instanceof Blob) || !String(blob.type || '').toLowerCase().startsWith('image/')) {
+            state.textContent = '截图暂时无法加载，请按文字步骤操作；也可查看完整教程。';
+            return;
+          }
+          let objectUrl = '';
+          try { objectUrl = URL.createObjectURL(blob); } catch (e) {}
+          if (!objectUrl) {
+            state.textContent = '当前浏览器无法显示截图，请按文字步骤操作。';
+            return;
+          }
+          imageUrls.add(objectUrl);
+          image.onload = () => {
+            if (!body.isConnected) return;
+            image.hidden = false;
+            image.dataset.loaded = '1';
+            state.hidden = true;
+          };
+          image.onerror = () => {
+            try { URL.revokeObjectURL(objectUrl); } catch (e) {}
+            imageUrls.delete(objectUrl);
+            image.removeAttribute('src');
+            state.hidden = false;
+            state.textContent = '截图暂时无法显示，请按文字步骤操作；也可查看完整教程。';
+          };
+          image.src = objectUrl;
+        };
+
+        body.querySelectorAll('[data-guide-step]').forEach(step => {
+          step.addEventListener('toggle', () => { if (step.open) loadStepImage(step); });
+        });
+        const firstStep = body.querySelector('[data-guide-step][open]');
+        if (firstStep) loadStepImage(firstStep);
+      }
+    });
+    dialog.box.style.width = 'min(760px,94vw)';
+    return dialog;
+  }
+
   function openAiSettings() {
     if (xxtAiSettingsDialog) {
       try { xxtAiSettingsDialog.overlay.remove(); } catch (e) {}
@@ -8436,7 +8543,7 @@ label.xxt-dialog-opt {
                 <small>使用 AI 功能时，所选题目内容会发送给你配置的 AI 服务商处理。</small>
               </div>
               <div class="xxt-ai-channel-actions">
-                <a class="xxt-ai-guide-link" data-ai-guide-link href="https://github.com/suyu-ops/chaoxing-question-exporter/blob/main/README.md#ai-api-setup" target="_blank" rel="noopener noreferrer">图文配置教程 ↗</a>
+                <button type="button" class="xxt-ai-guide-link" data-ai-guide-open>图文配置教程</button>
                 <a class="xxt-ai-channel-link" data-ai-channel-link href="${XXT_AI_CHANNEL_URL}" target="_blank" rel="noopener noreferrer">购买 / 查看说明 ↗</a>
               </div>
             </div>
@@ -8481,6 +8588,7 @@ label.xxt-dialog-opt {
         const lastTestEl = body.querySelector('[data-ai-lasttest]');
         const fetchBtn = body.querySelector('[data-ai-fetch-models]');
         const testBtn = body.querySelector('[data-ai-test]');
+        body.querySelector('[data-ai-guide-open]').addEventListener('click', openAiSetupGuide);
 
         baseInput.value = ai.baseUrl || '';
         keyInput.value = ai.apiKey || '';
@@ -13818,7 +13926,7 @@ label.xxt-dialog-opt {
   // 脚本版本号（与文件头 @version 保持一致）。面板标题区会显示，
   // 方便用户截图求助时你一眼能看出对方跑的是哪个版本。
   // 修改时必须与头部 @version 同步（.test/batch-de.test.js 有断言）。
-  const XXT_SCRIPT_VERSION = '2.1.9';
+  const XXT_SCRIPT_VERSION = '2.2.0';
 
   // XXT_PANEL_HTML：createPanel 里用到的静态 HTML 骨架。
   // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
