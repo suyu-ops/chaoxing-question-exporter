@@ -39,7 +39,8 @@ if (!riskMatch) {
 }
 
 const code = [
-  'const currentSettings = { batchPacing: globalThis.__pacing || "safe" };',
+  'const DEFAULT_SETTINGS = {' + src.match(/batchPacing: '[a-z]+'/)[0] + '};',
+  'const currentSettings = {};',
   'const document = { get hidden() { return !!globalThis.__hidden; } };',
   profilesMatch[0],
   riskMatch[0],
@@ -58,10 +59,14 @@ const M = require(modulePath);
   const normal = M.BATCH_PACING_PROFILES.normal;
   const fast = M.BATCH_PACING_PROFILES.fast;
   check('存在三档节奏', Object.keys(M.BATCH_PACING_PROFILES).sort(), ['fast', 'normal', 'safe']);
-  check('保守档是默认（currentBatchProfile 未配置时）', ['safe', 'normal', 'fast'].includes(M.currentBatchProfile().key), true);
+  check('未配置节奏时默认快速档', M.currentBatchProfile().key, 'fast');
   check('保守档每章间隔已压到 1~2 秒级（提完就走）', safe.navigationGap[0] <= 2000, true);
   check('标准档比保守档快', normal.navigationGap[0] < safe.navigationGap[0], true);
   check('快速档比标准档快', fast.navigationGap[0] < normal.navigationGap[0], true);
+  check('静默模式有独立的最小请求间隔', [safe.silentGapMs, normal.silentGapMs, fast.silentGapMs], [400, 250, 150]);
+  check('静默读取扣除已消耗的请求时间', src.includes('owner.lastReadAt + currentBatchProfile().silentGapMs - Date.now()'), true);
+  check('静默读取不重复等待页面切换冷却', /!run\.silent && !run\.stopped && taskIndex </.test(src) &&
+    /!run\.silent && !run\.stopped && index </.test(src), true);
   check('保守档不靠长休息拖时间（<=15 秒）', Array.isArray(safe.longRest) && safe.longRest[0] <= 15000, true);
   check('保守档长休息间隔放宽到 60~90 章', safe.longRestEvery, [60, 90]);
   check('所有区间都是 [min,max] 且 min<=max',
@@ -126,7 +131,7 @@ const M = require(modulePath);
   check('成功会重置退避', /run\.failStreak = 0/.test(src), true);
   check('启动日志告知已关闭自动放慢', /节奏档位：\$\{profile\.label\}（已关闭自动放慢）/.test(src), true);
   check('设置里能选档位', src.includes('data-pacing="safe"'), true);
-  check('档位持久化到设置', src.includes("batchPacing: 'safe'"), true);
+  check('优先使用已保存的有效档位', src.includes('includes(saved.batchPacing) ? saved.batchPacing : DEFAULT_SETTINGS.batchPacing'), true);
   check('跳转硬下限已放开为 0', /BATCH_HARD_MIN_GAP_MS\s*=\s*0/.test(src), true);
   check('硬下限真的参与计算', /Math\.max\(BATCH_HARD_MIN_GAP_MS, run\.nextNavGapMs\)/.test(src), true);
 }

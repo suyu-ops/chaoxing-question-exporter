@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      2.0.1
+// @version      2.1.8
 // @run-at       document-start
 // @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -2903,6 +2903,16 @@ Typr["U"] = {
   // 页面/任务切换时由顶层窗口设置，负责清空面板中的旧结果
   window.__xxt_reset_extraction = null;
 
+  const silentFrameReceivers = new WeakMap();
+
+  function batchWorkIdentity(doc) {
+    const value = selector => doc.querySelector(selector)?.value || '';
+    return {
+      courseId: value('#courseId, #courseid'), clazzId: value('#classId, #clazzId, #clazzid'),
+      knowledgeId: value('#knowledgeId, #knowledgeid'), jobId: value('#jobid, #jobId')
+    };
+  }
+
   function currentWindowContext() {
     let href = '', title = '', frameKey = '';
     try { href = window.location.href; } catch (e) {}
@@ -2940,6 +2950,11 @@ Typr["U"] = {
   window.addEventListener('message', function(e) {
     if (!e.data || !['xxt-iframe-navigation', 'xxt-iframe-result'].includes(e.data.type)) return;
     if (!isDirectChildFrameSource(e.source)) return;
+    const silentReceiver = silentFrameReceivers.get(e.source);
+    if (silentReceiver) {
+      silentReceiver(e);
+      return;
+    }
     if (window.top !== window.self) {
       relayFrameMessageToParent(e.data);
       return;
@@ -3138,9 +3153,14 @@ Typr["U"] = {
 }
 .xxt-dialog-fmt .xxt-dialog-fmt-title { display:block; font-size:13px; font-weight:800; color: var(--xxt-dlg-text); }
 .xxt-dialog-fmt .xxt-dialog-fmt-hint { display:block; margin-top:2px; font-size:11px; line-height:1.5; color: var(--xxt-dlg-text-soft); }
-.xxt-dialog-opt {
+/* 仅复选框选项需要预留 18px，批量提取清单中的文字占满整行。 */
+label.xxt-dialog-opt {
   display:grid; grid-template-columns:18px 1fr; gap:9px; align-items:start; cursor:pointer;
 }
+.xxt-batch-issues {
+  display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; max-height:42vh; overflow:auto;
+}
+.xxt-batch-issues .xxt-dialog-opt { display:block; min-width:0; overflow-wrap:anywhere; white-space:normal; }
 .xxt-dialog-opt .xxt-dialog-opt-title { display:block; font-size:12.5px; font-weight:700; color: var(--xxt-dlg-text); }
 .xxt-dialog-opt .xxt-dialog-opt-hint { display:block; margin-top:1px; font-size:11px; line-height:1.5; color: var(--xxt-dlg-text-soft); }
 /* 全局字体与渲染优化 */
@@ -3479,8 +3499,8 @@ Typr["U"] = {
   outline: none; box-shadow: 0 0 0 3px rgba(100,116,139,.18);
 }
 #xxt-panel .xxt-tiku-promo-link i { font-style: normal; font-size: 10px; line-height: 1; opacity: .7; }
-/* ===== 主操作按钮（提取 / 整门课） ===== */
-#xxt-panel .xxt-primary-actions { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:0 0 8px; }
+/* ===== 主操作按钮（提取本页 / 批量提取章节测验） ===== */
+#xxt-panel .xxt-primary-actions { display:grid; grid-template-columns:2fr 3fr; gap:7px; margin:0 0 8px; }
 #xxt-panel .xxt-btn-extract {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   width: 100%; min-height: 40px; padding: 0 8px; border: none;
@@ -3510,7 +3530,7 @@ Typr["U"] = {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   width: 100%; min-height: 40px; padding: 0 8px; margin: 0; border-radius: 12px;
   border: 1px solid rgba(196,181,253,.9); background: #ffffff;
-  color: #6d28d9; cursor: pointer; font: 800 12.5px/1.25 inherit;
+  color: #6d28d9; cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 800; line-height: 1.25;
   letter-spacing: .2px; transition: background .2s ease, border-color .2s ease, transform .12s ease;
 }
 #xxt-panel .xxt-btn-batch::before {
@@ -3524,7 +3544,7 @@ Typr["U"] = {
 #xxt-panel .xxt-btn-batch:active { transform: scale(.98); }
 #xxt-panel .xxt-btn-batch:disabled { cursor: not-allowed; opacity: .52; transform: none; }
 
-/* ===== 整门课提取进度（主面板内） ===== */
+/* ===== 批量提取章节测验进度（主面板内） ===== */
 #xxt-panel .xxt-batch-live {
   margin:-2px 0 12px; padding:11px 12px; border:1px solid rgba(91,58,216,.32);
   border-radius:14px; background:var(--xxt-grad-soft); color:var(--xxt-text); box-sizing:border-box;
@@ -4223,7 +4243,7 @@ Typr["U"] = {
 }
 #xxt-history-modal .xxt-history-kind.is-extract { background: rgba(16,185,129,.12); color: #047857; }
 
-/* ===== 整门课章节测验批量提取 ===== */
+/* ===== 批量提取章节测验 ===== */
 #xxt-batch-modal {
   position:fixed; inset:0; z-index:100006; background:rgba(15,23,42,.42); backdrop-filter:blur(4px);
   display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity .28s ease;
@@ -4240,6 +4260,7 @@ Typr["U"] = {
 #xxt-batch-modal .xxt-modal-close { width:28px; height:28px; border:0; border-radius:50%; background:rgba(15,23,42,.05); color:#9ca3af; cursor:pointer; font-size:15px; }
 #xxt-batch-modal .xxt-modal-close:hover { background:#ef4444; color:#fff; }
 #xxt-batch-modal .xxt-batch-note { padding:10px 12px; margin-bottom:11px; border-radius:11px; background:var(--xxt-grad-soft); color:var(--xxt-text-soft); font-size:12px; line-height:1.6; }
+#xxt-batch-mode { border:1px solid var(--xxt-border); border-radius:9px; padding:6px 9px; background:var(--xxt-surface-solid); color:var(--xxt-text); font-size:13px; }
 #xxt-batch-modal .xxt-batch-toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
 #xxt-batch-modal .xxt-batch-toolbar button, #xxt-batch-modal .xxt-batch-actions button {
   border:1px solid var(--xxt-accent); border-radius:9px; padding:8px 11px; background:#fff; color:var(--xxt-accent-strong); cursor:pointer; font:700 12px/1.35 inherit;
@@ -5511,6 +5532,19 @@ Typr["U"] = {
 #xxt-settings-modal .xxt-ai-open-btn:hover { background: var(--xxt-grad); color: #fff; border-color: transparent; }
 #xxt-settings-modal .xxt-setting-value { color: var(--xxt-text-soft); font-size: 11px; font-weight: 600; }
 [data-xxt-theme="dark"] #xxt-settings-modal .xxt-ai-open-btn { background: #313244; color: #c4b5fd; border-color: #585b70; }
+
+.xxt-ai-channel-card {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:10px 12px; border:1px solid rgba(124,92,240,.22); border-radius:11px;
+  background:var(--xxt-grad-soft); color:var(--xxt-dlg-text, var(--xxt-text));
+}
+.xxt-ai-channel-card .xxt-ai-channel-copy { min-width:0; display:grid; gap:3px; }
+.xxt-ai-channel-card strong { font-size:12px; }
+.xxt-ai-channel-card small { color:var(--xxt-dlg-text-soft, var(--xxt-text-soft)); font-size:11px; line-height:1.5; }
+.xxt-ai-channel-link { flex:0 0 auto; color:var(--xxt-accent-strong); font-size:11px; font-weight:800; text-decoration:none; white-space:nowrap; }
+.xxt-ai-channel-link:hover { text-decoration:underline; }
+[data-xxt-theme="dark"] .xxt-ai-channel-card { background:rgba(124,92,240,.14); border-color:rgba(167,139,250,.34); }
+[data-xxt-theme="dark"] .xxt-ai-channel-link { color:#c4b5fd; }
 [data-xxt-theme="dark"] #xxt-settings-modal .xxt-theme-btn {
   background: #313244; color: #a6adc8; border-color: #45475a;
 }
@@ -5805,7 +5839,7 @@ Typr["U"] = {
     panelPosition: null,        // 记住的面板位置 { left, top }
     floatingPositions: {},      // 各浮窗位置 { panel: { left, top }, ... }
     bankThreshold: 90,          // 题库对比阈值（50-100）
-    batchPacing: 'safe',        // 批量提取节奏档位：safe | normal | fast
+    batchPacing: 'fast',        // 批量提取节奏档位：safe | normal | fast
     batchFinishSound: true,     // 批量跑完且页面在后台时播提示音，默认开启
     // OpenAI 兼容提供商配置：题库区的“AI 补答案 / 纠错审核”使用这里的信息。
     // apiKey 只保存在本机 localStorage，不会随题库导出。
@@ -5957,12 +5991,14 @@ Typr["U"] = {
       localStorage.setItem(SETTINGS_KEY, serialized);
       return true;
     } catch (e) {
-      // 配额不足：先尝试清理历史记录腾出空间，再重试一次。
+      // 历史全文可由题目快照重新生成，保留每一条记录和完整题目。
       try {
-        localStorage.removeItem('xxt_history');
+        const history = JSON.parse(localStorage.getItem('xxt_history') || '[]');
+        if (!Array.isArray(history) || !history.some(entry => entry?.outputText)) throw e;
+        localStorage.setItem('xxt_history', JSON.stringify(history.map(entry => ({ ...entry, outputText: '' }))));
         localStorage.setItem(SETTINGS_KEY, serialized);
         settingsSaveError = '';
-        try { showGlobalToast('存储空间不足，已清理下载历史以保存设置'); } catch (err) {}
+        try { showGlobalToast('已释放历史全文缓存，所有历史题目均已保留'); } catch (err) {}
         return true;
       } catch (e2) {
         settingsSaveError = '设置保存失败：浏览器存储空间不足或已被禁用，请清理站点数据后重试';
@@ -6210,37 +6246,26 @@ Typr["U"] = {
   }
 
   function saveHistory(history) {
-    // 逐级降级：先尝试完整写入；超限则裁掉 outputText；再超限才丢最旧记录。
-    let list = history.slice();
-    for (let attempt = 0; attempt < 12 && list.length; attempt++) {
-      const serialized = JSON.stringify(list);
-      // 体积硬上限：超过 512KB 就当配额不足处理，走降级而不是赌浏览器放行。
-      if (serialized.length > HISTORY_MAX_BYTES) {
-        if (attempt < 4) {
-          list = list.map(item => ({ ...item, outputText: '' }));
-          continue;
-        }
-        list = list.slice(0, Math.max(1, list.length - 1));
-        continue;
-      }
-      try {
-        localStorage.setItem(HISTORY_KEY, serialized);
-        return true;
-      } catch (e) {
-        if (attempt < 4) {
-          // 先丢掉明文全文（可重新导出，价值最低）
-          list = list.map(item => ({ ...item, outputText: '' }));
-          continue;
-        }
-        // 仍然超限就丢最旧的一条
-        list = list.slice(0, Math.max(1, list.length - 1));
-      }
+    if (!history.length) {
+      try { localStorage.removeItem(HISTORY_KEY); return true; } catch (e) { return false; }
     }
-    try { localStorage.removeItem(HISTORY_KEY); } catch (e) {}
+    // setItem 失败时原值仍在。只在内存里缩小候选快照，不删除最后一份可用历史。
+    const write = list => {
+      const serialized = JSON.stringify(list);
+      if (serialized.length > HISTORY_MAX_BYTES || new Blob([serialized]).size > HISTORY_MAX_BYTES) return false;
+      try { localStorage.setItem(HISTORY_KEY, serialized); return true; } catch (e) { return false; }
+    };
+    if (write(history)) return true;
+    const list = history.map(item => ({ ...item, outputText: '' }));
+    if (JSON.stringify(list[0]).length > HISTORY_MAX_BYTES) return false;
+    while (list.length) {
+      if (write(list)) return true;
+      list.pop();
+    }
     return false;
   }
 
-  // 把题目压成历史快照：只留导出必需的字段，去掉富文本副本与图片 data。
+  // 只保留历史重导需要的题面、作答、判题和小题信息。
   function compactQuestionForHistory(question) {
     if (!question || typeof question !== 'object') return question;
     const output = {
@@ -6252,6 +6277,9 @@ Typr["U"] = {
       myAnswer: question.myAnswer,
       isWrong: !!question.isWrong
     };
+    for (const key of ['label', 'subType', 'qnum', 'judgeState', 'score', 'maxScore']) {
+      if (question[key] != null) output[key] = question[key];
+    }
     if (question.explanation) output.explanation = question.explanation;
     if (question.answerSource) output.answerSource = question.answerSource;
     // 复合题的小题必须一起存，否则历史重新导出会丢内容。
@@ -6291,6 +6319,7 @@ Typr["U"] = {
       sourceUrl: String(options.sourceUrl || '').substring(0, 300),
       format: fmt,
       withAnswers: withAnswers,
+      withExplanation: !!options.withExplanation,
       withWrong: withWrong,
       shuffle: shuffle,
       bankImport: bankImport || false,
@@ -6308,12 +6337,16 @@ Typr["U"] = {
     const filtered = history.filter(h => !(h.title === entry.title && h.format === entry.format && (h.kind || 'export') === entry.kind));
     filtered.unshift(entry);
     if (filtered.length > MAX_HISTORY) filtered.length = MAX_HISTORY;
-    saveHistory(filtered);
+    const saved = saveHistory(filtered);
     // 计数徽标必须跟着刷新：导出/提取收尾处看不到 renderHistoryList。
     if (typeof refreshHistoryCountBadge === 'function') {
       try { refreshHistoryCountBadge(); } catch (e) { /* 面板已销毁时忽略 */ }
     }
-    return filtered;
+    if (!saved) {
+      showGlobalToast('本次记录超出存储上限，原有历史已保留', 'warn');
+      return history;
+    }
+    return loadHistory();
   }
 
   function deleteHistoryById(id) {
@@ -6392,13 +6425,12 @@ Typr["U"] = {
   }
 
   // 错题快照白名单：与题库不同，必须保留 myAnswer / isWrong。
-  function normalizeWrongBookQuestion(question) {
+  function normalizeWrongBookQuestion(question, isSub = false) {
     if (!question || typeof question !== 'object') return null;
     const stemContent = normalizeBankRichContent(
       hasRichContent(question.stemContent) ? question.stemContent : (question.stem || '')
     );
     const stem = formatRichForText(stemContent).trim() || String(question.stem || '').trim();
-    if (!stem && !hasRichContent(stemContent)) return null;
     const options = (Array.isArray(question.options) ? question.options : []).map((option, index) => {
       const content = normalizeBankRichContent(option && option.content != null ? option.content : (option && option.text) || '');
       const letter = String((option && option.letter) || String.fromCharCode(65 + index)).trim().toUpperCase().substring(0, 1);
@@ -6417,14 +6449,23 @@ Typr["U"] = {
       isWrong: true,
       type: QUESTION_BANK_SLOTS.includes(question.type) ? question.type : QUESTION_BANK_UNSURE
     };
+    if (isSub) {
+      out.isWrong = !!question.isWrong;
+      if (question.label) out.label = String(question.label);
+      if (question.subType) out.subType = question.subType;
+    }
+    if (question.judgeState) out.judgeState = question.judgeState;
+    if (question.score != null) out.score = question.score;
+    if (question.maxScore != null) out.maxScore = question.maxScore;
     const explanation = String(question.explanation || '').trim().substring(0, 2000);
     if (explanation) out.explanation = explanation;
     // 复合题（阅读理解/完型填空/配比题）必须连小题一起存，否则重做时只有空壳。
-    if (Array.isArray(question.subQuestions) && question.subQuestions.length) {
+    if (!isSub && Array.isArray(question.subQuestions) && question.subQuestions.length) {
       out.compositeType = question.compositeType || '复合题';
-      out.subQuestions = question.subQuestions.map(sub => normalizeWrongBookQuestion(sub)).filter(Boolean);
+      out.subQuestions = question.subQuestions.map(sub => normalizeWrongBookQuestion(sub, true)).filter(Boolean);
       if (!out.subQuestions.length) delete out.subQuestions;
     }
+    if (!stem && !hasRichContent(stemContent) && !out.subQuestions && !(isSub && (options.length || out.label))) return null;
     return out;
   }
 
@@ -6530,6 +6571,13 @@ Typr["U"] = {
     // 身份变化，所以这里拿它当镜像兼兑底。GM 读不到时用它兑底，并把数据回写 GM。
     let localValue = '';
     try { localValue = localStorage.getItem(QUESTION_BANK_KEY) || ''; } catch (e) { localValue = ''; }
+    // GM 暂时不可写时，本地镜像可能是唯一的新版本。旧版无版本号时仍优先 GM。
+    if (gmValue && localValue && localValue !== gmValue) {
+      const revision = raw => {
+        try { return Number(JSON.parse(raw).storageRevision) || 0; } catch (e) { return -1; }
+      };
+      if (revision(localValue) > revision(gmValue)) gmValue = '';
+    }
     if (gmValue) {
       // GM 有数据但镜像陈旧（其他标签页写入 / 镜像写失败）时，把 GM 同步回镜像。
       if (localValue !== gmValue) { try { localStorage.setItem(QUESTION_BANK_KEY, gmValue); } catch (e) { /* 配额已满则跳过 */ } }
@@ -6548,7 +6596,18 @@ Typr["U"] = {
   }
 
   function writeQuestionBankValue(value) {
-    const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+    // 同一份数据和版本号一次性写入，失败后可据此选出较新的镜像。
+    let state = value;
+    if (typeof value === 'string' && value.length <= QUESTION_BANK_MAX_BYTES) {
+      try { state = JSON.parse(value); } catch (e) { /* 非 JSON 值继续按原字符串处理 */ }
+    }
+    if (Array.isArray(state?.banks)) {
+      let previous = 0;
+      try { previous = Number(JSON.parse(localStorage.getItem(QUESTION_BANK_KEY))?.storageRevision) || 0; } catch (e) {}
+      const storageRevision = Math.max(Date.now(), previous + 1, (Number(state.storageRevision) || 0) + 1);
+      state = { ...state, storageRevision };
+    }
+    const serialized = typeof state === 'string' ? state : JSON.stringify(state);
     const serializedBytes = typeof TextEncoder === 'function'
       ? new TextEncoder().encode(serialized).length
       : new Blob([serialized]).size;
@@ -6578,7 +6637,7 @@ Typr["U"] = {
   }
 
   // ==================== 批量提取进度持久化 ====================
-  // 整门课提取动辄半小时，中途刷新/崩溃/关闭标签都会让已提取的题目全丢。
+  // 批量提取章节测验动辄半小时，中途刷新/崩溃/关闭标签都会让已提取的题目全丢。
   // 这里把进度和已合并的题目增量写入存档，重启后自动恢复。
   const BATCH_PROGRESS_KEY = 'xxt_batch_progress_v1';
   // 存档有上限，避免题库很大时写爆配额（题目本身可能上万道）。
@@ -6596,6 +6655,12 @@ Typr["U"] = {
     let localValue = '';
     try { localValue = localStorage.getItem(BATCH_PROGRESS_KEY) || ''; } catch (e) { localValue = ''; }
     // 改名 / 重装后 GM 读到空 → 用镜像兑底，并把镜像回写进新 GM 域。
+    if (gmValue && localValue && gmValue !== localValue) {
+      const savedTime = raw => {
+        try { return Date.parse(JSON.parse(raw).savedAt) || 0; } catch (e) { return -1; }
+      };
+      if (savedTime(localValue) > savedTime(gmValue)) gmValue = '';
+    }
     if (gmValue) {
       if (localValue !== gmValue) { try { localStorage.setItem(BATCH_PROGRESS_KEY, gmValue); } catch (e) { /* 配额已满则跳过 */ } }
       return gmValue;
@@ -6614,7 +6679,7 @@ Typr["U"] = {
 
   function writeBatchProgressValue(serialized) {
     // 与题库一致：GM 与 localStorage 双写。脚本改名 / 重装后 GM 隔离域会变，
-    // 写端不镜像的话，正在跑的整门课提取进度（已提取的题目全在存档里）会直接丢。
+    // 写端不镜像的话，正在跑的批量提取章节测验进度（已提取的题目全在存档里）会直接丢。
     let gmWritten = false;
     try {
       if (typeof GM_setValue === 'function') {
@@ -6650,6 +6715,7 @@ Typr["U"] = {
       savedAt: new Date().toISOString(),
       id: run.id,
       title: run.title || '',
+      silent: !!run.silent, courseKey: run.courseKey || '',
       nextIndex: Number(run.nextIndex) || 0,
       completed: Number(run.completed) || 0,
       taskPointsCompleted: Number(run.taskPointsCompleted) || 0,
@@ -6668,6 +6734,7 @@ Typr["U"] = {
         label: entry.label,
         knowledgeId: entry.knowledgeId,
         selected: !!entry.selected,
+        ...(entry.scanLimited ? { scanLimited: true } : {}),
         state: entry.state || 'pending',
         detail: entry.detail || '',
         tasks: Array.isArray(entry.tasks) ? entry.tasks.map(task => ({
@@ -6682,6 +6749,7 @@ Typr["U"] = {
         })) : []
       })),
       failedList: Array.isArray(run.failedList) ? run.failedList.map(item => ({ ...item })) : [],
+      noQuizCount: Number(run.noQuizCount) || 0,
       // 失败退避次数必须落盘：章内暂停后恢复，若退避清零，刚被风控放慢的节奏
       // 会立刻回到原速，很容易二次触发风控。
       failStreak: Math.max(0, Number(run.failStreak) || 0),
@@ -6707,7 +6775,7 @@ Typr["U"] = {
       ? new TextEncoder().encode(serialized).length
       : new Blob([serialized]).size;
 
-    // 超限时逐级裁剪：先砍日志，再砍早期题目（保命优先保住「后半段」）。
+    // 只允许裁剪日志，不能丢掉早期题目后再沿用原进度。
     if (bytes > BATCH_PROGRESS_MAX_BYTES) {
       payload.logs = [];
       serialized = JSON.stringify(payload);
@@ -6715,31 +6783,13 @@ Typr["U"] = {
         ? new TextEncoder().encode(serialized).length
         : new Blob([serialized]).size;
     }
-    if (bytes > BATCH_PROGRESS_MAX_BYTES) {
-      // 按比例削减题库，而不是「一轮砍一条」——后者在几千道题时
-      // 会循环上万次仍然装不下。这里每次保留 70%，直到能写入。
-      const measure = () => (typeof TextEncoder === 'function'
-        ? new TextEncoder().encode(serialized).length
-        : new Blob([serialized]).size);
-      let guard = 0;
-      while (bytes > BATCH_PROGRESS_MAX_BYTES && guard++ < 30) {
-        let trimmed = false;
-        QUESTION_BANK_SLOTS.forEach(type => {
-          const list = payload.results[type];
-          if (!Array.isArray(list) || list.length <= 1) return;
-          // 保留靠后的题目（越接近当前进度越重要）
-          const keep = Math.max(1, Math.floor(list.length * 0.7));
-          payload.results[type] = list.slice(list.length - keep);
-          trimmed = true;
-        });
-        if (!trimmed) break;
-        serialized = JSON.stringify(payload);
-        bytes = measure();
-      }
-      // 极端情况下仍有单条巨大题目：直接放弃存档，避免写坏存储。
-      if (bytes > BATCH_PROGRESS_MAX_BYTES) return false;
+    const saved = bytes <= BATCH_PROGRESS_MAX_BYTES && writeBatchProgressValue(serialized);
+    if (!saved && !run.saveWarningShown && typeof showGlobalToast === 'function') {
+      run.saveWarningShown = true;
+      showGlobalToast('本次断点未保存，已保留上次完整存档。请在关闭页面前导出当前题目。', 'warn');
     }
-    return writeBatchProgressValue(serialized);
+    if (saved) run.saveWarningShown = false;
+    return saved;
   }
 
   // 节流写入：每章结束存一次就够，不必每道题都写。
@@ -6835,31 +6885,39 @@ Typr["U"] = {
     return grouped;
   }
 
-  function normalizeBankQuestion(question) {
+  function normalizeBankQuestion(question, isSub = false) {
     if (!question || typeof question !== 'object') return null;
-    const rawStem = hasRichContent(question.stemContent) ? question.stemContent
+    const rawStem = Array.isArray(question.stemContent) && hasRichContent(question.stemContent) ? question.stemContent
       : question.stem ?? question.question ?? question.title ?? '';
     const rawStemText = typeof rawStem === 'string' || typeof rawStem === 'number' ? String(rawStem).trim() : '';
     const stemContent = normalizeBankRichContent(rawStem);
     const stem = formatRichForText(stemContent).trim() || rawStemText;
-    if (!stem && !hasRichContent(stemContent)) return null;
+    // 共用选项题可无母题题干，完形填空的小题可以只有空位和选项。
+    const subQuestions = !isSub && Array.isArray(question.subQuestions)
+      ? question.subQuestions.map(sub => normalizeBankQuestion(sub, true)).filter(Boolean) : [];
+    if (!isSub && !stem && !hasRichContent(stemContent) && !subQuestions.length) return null;
     const rawOptions = Array.isArray(question.options) ? question.options
       : Array.isArray(question.option) ? question.option
         : Array.isArray(question.choices) ? question.choices : [];
     const options = rawOptions.map((option, index) => {
       const rawText = typeof option === 'string' || typeof option === 'number' ? String(option)
-        : String((option && (option.text ?? option.value ?? option.option ?? option.name)) || '');
-      const prefixed = rawText.match(/^\s*([A-H])\s*(?:[.、．:：]|\s+)\s*/i);
-      const optionValue = prefixed ? rawText.slice(prefixed[0].length) : (option && option.content != null ? option.content : rawText);
+        : String((option && (option.text ?? option.value ?? option.option ?? option.name)) ?? '');
+      // 已结构化的选项正文无需再剥字母，尤其是英文的 A cat、B cell。
+      const labeled = option && (option.letter || option.key || option.label);
+      const prefixed = !labeled && rawText.match(/^\s*([A-H])\s*[.、．:：]\s*/i);
+      const optionValue = prefixed ? rawText.slice(prefixed[0].length)
+        : (option && option.content != null && (!Array.isArray(option.content) || option.content.length) ? option.content : rawText);
       const rawOptionText = typeof optionValue === 'string' || typeof optionValue === 'number' ? String(optionValue).trim() : '';
       const content = normalizeBankRichContent(optionValue);
       const letter = String((option && (option.letter || option.key || option.label)) || (prefixed && prefixed[1]) || String.fromCharCode(65 + index)).trim().toUpperCase().substring(0, 1);
       return { letter, text: richTextOnly(content) || rawOptionText, content };
     }).filter(option => /^[A-H]$/.test(option.letter) && (option.text || hasRichContent(option.content)));
-    const rawAnswer = hasRichContent(question.correctAnswerContent) ? question.correctAnswerContent
+    if (isSub && !stem && !hasRichContent(stemContent) && !options.length && !question.label) return null;
+    const rawAnswer = Array.isArray(question.correctAnswerContent) && hasRichContent(question.correctAnswerContent) ? question.correctAnswerContent
       : question.correctAnswer ?? question.answer ?? question.rightAnswer ?? question.correct ?? '';
-    const correctAnswerContent = stripAnswerLabel(normalizeBankRichContent(rawAnswer));
-    const answer = (richTextOnly(correctAnswerContent) || String(rawAnswer || '').trim())
+    const answerValue = typeof rawAnswer === 'boolean' ? (rawAnswer ? '对' : '错') : rawAnswer;
+    const correctAnswerContent = stripAnswerLabel(normalizeBankRichContent(answerValue));
+    const answer = (richTextOnly(correctAnswerContent) || (Array.isArray(answerValue) ? '' : String(answerValue).trim()))
       .replace(/^\s*(?:答案|正确答案|answer)\s*[：:：]?\s*/i, '').trim();
     // 解析/导入时可能带上“解析”字段，保留它方便后续 AI 审核与人工复习。
     const rawExplanation = question.explanation ?? question.analysis ?? question.parse ?? question.analyze ?? '';
@@ -6871,6 +6929,10 @@ Typr["U"] = {
     const aiConfidence = Number(question.aiConfidence);
     return {
       stem, stemContent, options,
+      ...(subQuestions.length ? { compositeType: String(question.compositeType || '复合题').slice(0, 40), subQuestions } : {}),
+      ...(isSub && question.label ? { label: String(question.label).slice(0, 40) } : {}),
+      ...(isSub && question.subType ? { subType: String(question.subType).slice(0, 20) } : {}),
+      ...(isSub && Number.isInteger(question.order) ? { order: question.order } : {}),
       correctAnswer: answer, correctAnswerContent,
       explanation,
       ...(answerSource ? { answerSource } : {}),
@@ -6949,7 +7011,7 @@ Typr["U"] = {
     const seen = new Set();
     order.forEach(type => {
       const list = Array.isArray(rawResults[type]) ? rawResults[type] : [];
-      normalized.results[type] = list.map(normalizeBankQuestion).filter(Boolean).filter(question => {
+      normalized.results[type] = list.map(question => normalizeBankQuestion(question)).filter(Boolean).filter(question => {
         if (!dedupe) return true;
         const identity = getQuestionIdentity(type, question) || `${type}|${richContentIdentity(question.stemContent)}`;
         if (seen.has(identity)) return false;
@@ -6987,7 +7049,7 @@ Typr["U"] = {
       if (banks.length) return { schemaVersion: 1, activeBankId: banks[0].id, banks };
     }
     const banks = (Array.isArray(source.banks) ? source.banks : Array.isArray(source) ? source : [])
-      .map(normalizeQuestionBank).filter(Boolean);
+      .map(bank => normalizeQuestionBank(bank)).filter(Boolean);
     if (!banks.length) return makeDefaultQuestionBankState();
     const activeBankId = banks.some(bank => bank.id === source.activeBankId) ? source.activeBankId : banks[0].id;
     return { schemaVersion: 1, activeBankId, banks };
@@ -6995,16 +7057,19 @@ Typr["U"] = {
 
   function loadQuestionBankState(force = false) {
     if (questionBankStateCache && !force) return questionBankStateCache;
-    questionBankStateCache = normalizeQuestionBankState(readQuestionBankValue());
-    // 首次使用立即建立默认题库；如果已有旧数据，规范化后再保存一次。
-    try { writeQuestionBankValue(JSON.stringify(questionBankStateCache)); } catch (e) { /* UI 操作时再提示 */ }
+    const raw = readQuestionBankValue();
+    questionBankStateCache = normalizeQuestionBankState(raw);
+    // 读取不能覆盖存档。只有首次创建时才需要写入默认题库。
+    if (!raw) {
+      try { writeQuestionBankValue(questionBankStateCache); } catch (e) { /* UI 操作时再提示 */ }
+    }
     return questionBankStateCache;
   }
 
   function saveQuestionBankState(state) {
     const normalized = normalizeQuestionBankState(state);
     normalized.banks.forEach(bank => { bank.updatedAt = bank.updatedAt || new Date().toISOString(); });
-    writeQuestionBankValue(JSON.stringify(normalized));
+    writeQuestionBankValue(normalized);
     questionBankStateCache = normalized;
     return normalized;
   }
@@ -7119,22 +7184,28 @@ Typr["U"] = {
         const existing = seen.get(identity);
         if (existing) {
           skipped++;
-          const hadAnswer = hasRichContent(answerContent(existing));
-          const willFill = !hadAnswer && hasRichContent(answerContent(question));
+          // 重复提取时逐小题补缺，保留用户已有的答案及解析。
+          const incoming = question.subQuestions || [question];
+          let willFill = false;
+          (existing.subQuestions || [existing]).forEach((unit, index) => {
+            const source = incoming[index];
+            if (!source) return;
+            if (!hasRichContent(answerContent(unit)) && hasRichContent(answerContent(source))) {
+              unit.correctAnswerContent = source.correctAnswerContent;
+              unit.correctAnswer = source.correctAnswer;
+              willFill = true;
+            }
+            if (!unit.explanation && source.explanation) unit.explanation = source.explanation;
+          });
+          if (willFill) answersFilled++;
           skippedDetails.push({
             type,
             reason: willFill ? '题库中已有相同题目，已补全答案' : '题库中已有相同题目（题干与选项完全一致）',
             stem: String(question.stem || '').substring(0, 80)
           });
-          if (willFill) {
-            existing.correctAnswerContent = question.correctAnswerContent;
-            existing.correctAnswer = question.correctAnswer;
-            answersFilled++;
-          }
           // 旧数据没来源、本次有：补上（不覆盖已有的）。
-          if (question.source && existing.source && !existing.source.course && question.source.course) {
-            existing.source.course = question.source.course;
-          }
+          if (!existing.source && question.source) existing.source = question.source;
+          else if (question.source?.course && !existing.source.course) existing.source.course = question.source.course;
           return;
         }
         target.results[type].push(question);
@@ -7677,6 +7748,9 @@ Typr["U"] = {
   }
 
   // ==================== AI：OpenAI 兼容提供商 ====================
+  // 这是用户指定的第三方 API 服务入口。它不是 OpenAI 官方站点，
+  // 只作为不知道如何获取 API Key 时的购买 / 说明链接，不改变自定义接口能力。
+  const XXT_AI_CHANNEL_URL = 'https://sub.suyuwk.top';
   // 统一的 HTTP 层：优先 GM_xmlhttpRequest（可绕开 CORS），失败时回退 fetch。
   function xxtAiHttp(options = {}) {
     const { url, method = 'GET', headers = {}, body = null, timeout = 90000 } = options;
@@ -8026,7 +8100,12 @@ Typr["U"] = {
     overlay.appendChild(box);
     (document.body || document.documentElement).appendChild(overlay);
 
-    const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey, true); };
+    const close = () => {
+      if (!overlay.isConnected) return;
+      overlay.remove();
+      document.removeEventListener('keydown', onKey, true);
+      if (options.onClose) options.onClose();
+    };
     const onKey = event => {
       if (event.key === 'Escape') { event.stopPropagation(); close(); }
     };
@@ -8094,6 +8173,9 @@ Typr["U"] = {
       };
       xxtOpenDialog({
         title: options.title || '导出选项',
+        onClose() {
+          if (!settled) { settled = true; resolve(null); }
+        },
         render(body, close) {
           const list = document.createElement('div');
           list.style.cssText = 'display:grid;gap:8px;';
@@ -8272,7 +8354,7 @@ Typr["U"] = {
 
           // 题库导入格式勾选时，答案/乱序/错题置灰；非 Word 格式时整个开关不可用。
           const syncBankImportLock = () => {
-            const locked = !!state.bankImport;
+            const locked = isWordFormat() && !!state.bankImport;
             const canUseBankImport = isWordFormat();
             ['withAnswers', 'shuffle', 'withWrong'].forEach(key => {
               const input = optWrap.querySelector(`input[data-opt="${key}"]`);
@@ -8338,6 +8420,13 @@ Typr["U"] = {
       render(body, close) {
         body.innerHTML = `
           <div style="display:grid;gap:12px;">
+            <div class="xxt-ai-channel-card">
+              <div class="xxt-ai-channel-copy">
+                <strong>还没有 API Key？</strong>
+                <small>可前往第三方 API 服务渠道购买或查看使用说明。也可以继续填写你自己的 OpenAI 兼容服务。</small>
+              </div>
+              <a class="xxt-ai-channel-link" data-ai-channel-link href="${XXT_AI_CHANNEL_URL}" target="_blank" rel="noopener noreferrer">购买 / 查看说明 ↗</a>
+            </div>
             <label class="xxt-dialog-label" style="display:grid;gap:5px;font-size:12px;font-weight:700;">
               Base URL
               <input class="xxt-dialog-input" data-ai-field="baseUrl" type="text" placeholder="https://api.openai.com/v1">
@@ -9816,8 +9905,7 @@ Typr["U"] = {
   }
 
   // 已批阅的章节测验/考试页有时只显示“我的答案 + 单题得分”，不展示正确答案。
-  // 得分只用于内部判定错题；当页面没有答案时，把“我的答案”直接放入可编辑的
-  // 附加答案，方便用户在题库/导出前自行修改，而不把得分写进界面或导出内容。
+  // 只有已确认答对时才允许从作答推导答案，其他情况保留在“我的答案”中。
   function applyScoreDerivedAnswer(q) {
     if (!q) return q;
     const score = toScoreNumber(q.score);
@@ -9830,15 +9918,15 @@ Typr["U"] = {
     q.partialByScore = !!(scoreKnown && score > 0 && score < maxScore);
     q.fullScoreByScore = !!(scoreKnown && score > 0 && Math.abs(score - maxScore) < 0.000001);
 
-    const editableAnswer = String(q.myAnswer || '').trim();
-    if (editableAnswer && !hasRichContent(answerContent(q))) {
-      q.correctAnswerContent = [{ type: 'text', text: editableAnswer }];
-      q.correctAnswer = editableAnswer;
-      // 保留来源供内部判断：满分时是已确认答案，其他情况是可编辑的我的作答。
-      q.correctAnswerSource = q.fullScoreByScore ? 'full-score' : 'my-answer-editable';
+    const submitted = String(q.myAnswer || '').trim();
+    const confirmed = !q.wrongByScore && (q.judgeState === 'right' || (!q.judgeState && q.fullScoreByScore));
+    if (confirmed && submitted && !q.subQuestions?.length && !hasRichContent(answerContent(q))) {
+      q.correctAnswerContent = [{ type: 'text', text: submitted }];
+      q.correctAnswer = submitted;
+      q.correctAnswerSource = q.judgeState === 'right' ? 'judged-right' : 'full-score';
     }
     // 配比题已经逐小题从 dl.mark_sort 取到了真实正确答案，
-    // 绝不能被上面的「用我的答案顶替」逻辑覆盖或污染。
+    // 已有的页面答案优先于推导值。
     if (q.matchingGroup && q.correctAnswer) {
       q.correctAnswerSource = 'page-matching';
       q.correctAnswerContent = [{ type: 'text', text: q.correctAnswer }];
@@ -9892,8 +9980,8 @@ Typr["U"] = {
         if (Array.isArray(q.subQuestions) && q.subQuestions.length) {
           q.subQuestions.forEach(sub => {
             if (sub.myAnswer) hasMyAnswer = true;
-            if (hasRichContent(answerContent(sub))) hasCorrectAnswer = true;
             sub.isWrong = isDataAnswerWrong(sub, sub.subType || qtype);
+            if (hasRichContent(answerContent(sub))) hasCorrectAnswer = true;
           });
           q.isWrong = q.subQuestions.some(sub => sub.isWrong);
           if (q.judgeState === 'right' || q.judgeState === 'partial') q.isWrong = false;
@@ -9917,6 +10005,10 @@ Typr["U"] = {
   function refreshExtractedOutputCache(data) {
     if (!data) return data;
     recalculateExtractedMeta(data);
+    return cacheFormattedOutputs(data);
+  }
+
+  function cacheFormattedOutputs(data) {
     data.text = formatOutput(data.results, data.typeOrder);
     data.textWithAnswers = formatOutputWithAnswers(data.results, data.typeOrder);
     data.textWrong = formatWrongQuestionsTXT(data.results, data.typeOrder);
@@ -10440,6 +10532,15 @@ Typr["U"] = {
       const list = result.results[qtype];
       if (!Array.isArray(list)) return;
       list.forEach((q, index) => {
+        if (Array.isArray(q.subQuestions) && q.subQuestions.length) {
+          const subIndex = q.subQuestions.findIndex(sub => {
+            const type = sub.subType || qtype;
+            const options = sub.options?.length ? sub.options : q.options;
+            return (type === '单选' || type === '多选') && (!Array.isArray(options) || options.length < 2);
+          });
+          if (subIndex >= 0) problems.push({ type: qtype, index, subIndex, reason: 'choice-without-options' });
+          return;
+        }
         const optionCount = Array.isArray(q.options) ? q.options.length : 0;
         if ((qtype === '单选' || qtype === '多选') && optionCount < 2) {
           problems.push({ type: qtype, index, reason: 'choice-without-options', optionCount });
@@ -10467,7 +10568,7 @@ Typr["U"] = {
     if (!question) return '';
     const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
     const stem = normalize(question.stem || richContentIdentity(question.stemContent || []));
-    if (!stem) return '';
+    if (!stem && !compositeHasSubs(question)) return '';
     const options = (question.options || []).map(option =>
       `${normalize(option && option.letter)}:${normalize(option && (option.text || richContentIdentity(option.content || [])))}`
     ).join('|');
@@ -11987,14 +12088,30 @@ Typr["U"] = {
       if (!answer || !answer.qid) return;
       const target = byId.get(answer.qid);
       if (target) {
-        if (!target.correctAnswer && answer.correctAnswer) {
-          target.correctAnswer = answer.correctAnswer;
-          target.correctAnswerContent = answer.correctAnswerContent;
+        const fill = (dest, src) => {
+          if (!dest.correctAnswer && !dest.correctAnswerContent?.length && (src.correctAnswer || src.correctAnswerContent?.length)) {
+            dest.correctAnswer = src.correctAnswer || '';
+            dest.correctAnswerContent = src.correctAnswerContent || [];
+          }
+          for (const key of ['myAnswer', 'explanation', 'difficulty']) {
+            if (!dest[key] && src[key]) dest[key] = src[key];
+          }
+          if (dest.maxScore == null && src.maxScore != null) dest.maxScore = src.maxScore;
+        };
+        fill(target, answer);
+        if (target.subQuestions?.length && answer.subQuestions?.length) {
+          const subs = answer.subQuestions;
+          target.subQuestions.forEach((sub, index) => {
+            // 缺少部分小题时不按下标错配。优先使用小题 ID，其次使用题干。
+            const byId = sub.qid && subs.find(item => item.qid === sub.qid);
+            const matches = sub.stem ? subs.filter(item => item.stem === sub.stem) : [];
+            const sameOrder = subs.length === target.subQuestions.length && subs[index];
+            const candidate = byId || (matches.length === 1 ? matches[0] : sameOrder);
+            if (!candidate || (sub.qid && candidate.qid && sub.qid !== candidate.qid)) return;
+            if (!byId && sub.stem && candidate.stem && sub.stem !== candidate.stem) return;
+            fill(sub, candidate);
+          });
         }
-        if (!target.myAnswer && answer.myAnswer) target.myAnswer = answer.myAnswer;
-        if (!target.explanation && answer.explanation) target.explanation = answer.explanation;
-        if (!target.difficulty && answer.difficulty) target.difficulty = answer.difficulty;
-        if (target.maxScore == null && answer.maxScore != null) target.maxScore = answer.maxScore;
         return;
       }
       if (usedIds.has(answer.qid)) return;
@@ -12073,6 +12190,10 @@ Typr["U"] = {
     list.forEach(question => {
       if (question.qid !== live.qid) return;
       question.myAnswer = live.myAnswer || '';
+      question.subQuestions?.forEach((sub, index) => {
+        const currentSub = live.subQuestions?.[index];
+        if (currentSub && currentSub.stem === sub.stem) sub.myAnswer = currentSub.myAnswer || '';
+      });
       question.isWrong = false;
     });
     return list;
@@ -12231,7 +12352,7 @@ Typr["U"] = {
                 myAnswer, explanation: extractExplanation(subItem), isWrong: false,
                 subType
               };
-              // 页面已给了小题正确答案，禁止 applyScoreDerivedAnswer 拿我的答案顶替。
+              // 保留页面提供的小题正确答案。
               if (correctAnswer) {
                 sub.correctAnswerSource = 'page-reading';
                 sub.correctAnswerContent = [{ type: 'text', text: correctAnswer }];
@@ -12548,6 +12669,14 @@ Typr["U"] = {
     return formatOutput(results, typeOrder, true, withExplanation);
   }
 
+  // 错题汇总保留整题编号，只有判错的小题需要展开。仅有整题判分时列出全部小题。
+  function wrongAnswerRows(question) {
+    if (!compositeHasSubs(question)) return [{ unit: question, label: '' }];
+    const rows = question.subQuestions.map((unit, index) => ({ unit, label: compositeSubLabel(question, index) }));
+    const wrong = rows.filter(row => row.unit.isWrong);
+    return wrong.length ? wrong : rows;
+  }
+
   function formatWrongQuestionsTXT(results, typeOrder) {
     let output = '';
     output += '\n\n\n';
@@ -12565,8 +12694,11 @@ Typr["U"] = {
         if (!q.isWrong) continue;
         const typeLabel = qtype === '填空' ? '填空题' : '题目';
         output += `${globalNum}. (${typeLabel})${formatRichForText(questionContent(q))}\n`;
-        output += `   我的答案: ${q.myAnswer || '无'}\n`;
-        output += `   正确答案: ${formatRichForText(answerContent(q)) || unavailableCorrectAnswerText(q)}\n\n`;
+        for (const { unit, label } of wrongAnswerRows(q)) {
+          if (label) output += `${label} ${formatRichForText(questionContent(unit))}\n`;
+          output += `   我的答案: ${unit.myAnswer || '无'}\n`;
+          output += `   正确答案: ${formatRichForText(answerContent(unit)) || unavailableCorrectAnswerText(unit)}\n\n`;
+        }
       }
     }
     return output.replace(/\n+$/, '');
@@ -12653,8 +12785,11 @@ Typr["U"] = {
         globalNum++;
         if (!q.isWrong) continue;
         output += `**${globalNum}.** ${formatRichForMD(questionContent(q))}\n\n`;
-        output += `- 我的答案: ${q.myAnswer || '无'}\n`;
-        output += `- 正确答案: ${formatRichForMD(answerContent(q)) || unavailableCorrectAnswerText(q)}\n\n`;
+        for (const { unit, label } of wrongAnswerRows(q)) {
+          if (label) output += `${label} ${formatRichForMD(questionContent(unit))}\n`;
+          output += `- 我的答案: ${unit.myAnswer || '无'}\n`;
+          output += `- 正确答案: ${formatRichForMD(answerContent(unit)) || unavailableCorrectAnswerText(unit)}\n\n`;
+        }
       }
     }
     return output.replace(/\n+$/, '');
@@ -12753,7 +12888,12 @@ Typr["U"] = {
         for (const q of results[qtype] || []) {
           globalNum++;
           if (!q.isWrong) continue;
-          html += `<div class="xxt-pdf-question"><div class="xxt-pdf-stem"><b>${globalNum}.</b> ${pdfRichHTML(questionContent(q))}</div><div>我的答案：${pdfEscape(q.myAnswer || '无')}</div><div>正确答案：${pdfRichHTML(answerContent(q)) || pdfEscape(unavailableCorrectAnswerText(q))}</div></div>`;
+          html += `<div class="xxt-pdf-question"><div class="xxt-pdf-stem"><b>${globalNum}.</b> ${pdfRichHTML(questionContent(q))}</div>`;
+          for (const { unit, label } of wrongAnswerRows(q)) {
+            if (label) html += `<div>${pdfEscape(label)} ${pdfRichHTML(questionContent(unit))}</div>`;
+            html += `<div>我的答案：${pdfEscape(unit.myAnswer || '无')}</div><div>正确答案：${pdfRichHTML(answerContent(unit)) || pdfEscape(unavailableCorrectAnswerText(unit))}</div>`;
+          }
+          html += '</div>';
         }
       }
     }
@@ -13230,6 +13370,11 @@ Typr["U"] = {
         collectImages(questionContent(question));
         (question.options || []).forEach(option => collectImages(optionContent(option)));
         if (withAnswers || withWrong || bankImport) collectImages(answerContent(question));
+        for (const sub of question.subQuestions || []) {
+          collectImages(questionContent(sub));
+          (sub.options || []).forEach(option => collectImages(optionContent(option)));
+          if (withAnswers || withWrong || bankImport) collectImages(answerContent(sub));
+        }
       }
     }
 
@@ -13334,21 +13479,27 @@ Typr["U"] = {
                 { after: 40 }
               ));
             }
-            // 题库导入格式也用「整题 1 题号 + 小题」：
-            // 否则把导出的题库 JSON 再导入时复合题会丢小题。
+            // 导入格式按小题写入答案，不能只读通常为空的母题答案。
             if (compositeHasSubs(question)) {
               for (let si = 0; si < question.subQuestions.length; si++) {
                 const sub = question.subQuestions[si];
-                children.push(nativeDocxParagraph([
-                  nativeDocxTextRun(`${questionNumber}.${si + 1} ${compositeSubLabel(question, si)} ${formatRichForText(questionContent(sub))}`, { size: 24 })
-                ], { after: 40 }));
+                children.push(nativeDocxParagraph(
+                  await richRuns(questionContent(sub), `${questionNumber}.${si + 1} ${compositeSubLabel(question, si)} `, { size: 24 }),
+                  { after: 40 }
+                ));
                 for (const option of sub.options || []) {
                   children.push(nativeDocxParagraph(
                     await richRuns(optionContent(option), `${option.letter || ''}. `, { size: 24 }),
                     { after: 40 }
                   ));
                 }
+                if (hasContent(answerContent(sub))) {
+                  children.push(nativeDocxParagraph(await richRuns(answerContent(sub), '答案：', { size: 24 }), { after: 60 }));
+                }
+                const explanation = withExplanation && questionExplanationText(sub);
+                if (explanation) children.push(nativeDocxParagraph([nativeDocxTextRun('解析：' + explanation, { size: 22 })], { after: 80 }));
               }
+              continue;
             }
             const answerRich = answerContent(question);
             const answer = formatRichForText(answerRich).trim();
@@ -13363,6 +13514,8 @@ Typr["U"] = {
             } else {
               children.push(nativeDocxParagraph([], { after: 120 }));
             }
+            const explanation = withExplanation && questionExplanationText(question);
+            if (explanation) children.push(nativeDocxParagraph([nativeDocxTextRun('解析：' + explanation, { size: 22 })], { after: 80 }));
           }
         }
       } else {
@@ -13521,16 +13674,19 @@ Typr["U"] = {
                 for (const option of question.options || []) {
                   children.push(nativeDocxParagraph(await richRuns(optionContent(option), `${option.letter || ''}. `, { size: 24 }), { after: 40 }));
                 }
-                children.push(nativeDocxParagraph([
-                  nativeDocxTextRun(`我的答案: ${question.myAnswer || '无'}`, { size: 24, color: 'DC2626' })
-                ], { after: 40 }));
-                const answerRich = answerContent(question);
-                const answerRuns = hasContent(answerRich)
-                  ? await richRuns(answerRich, '', { size: 24, color: '16A34A' })
-                  : [nativeDocxTextRun(unavailableCorrectAnswerText(question), { size: 24, color: '16A34A' })];
-                children.push(nativeDocxParagraph([
-                  nativeDocxTextRun('正确答案: ', { size: 24, color: '16A34A' }), ...answerRuns
-                ], { after: 120 }));
+                for (const { unit, label } of wrongAnswerRows(question)) {
+                  if (label) children.push(nativeDocxParagraph(await richRuns(questionContent(unit), label + ' ', { size: 24 }), { after: 40 }));
+                  children.push(nativeDocxParagraph([
+                    nativeDocxTextRun(`我的答案: ${unit.myAnswer || '无'}`, { size: 24, color: 'DC2626' })
+                  ], { after: 40 }));
+                  const answerRich = answerContent(unit);
+                  const answerRuns = hasContent(answerRich)
+                    ? await richRuns(answerRich, '', { size: 24, color: '16A34A' })
+                    : [nativeDocxTextRun(unavailableCorrectAnswerText(unit), { size: 24, color: '16A34A' })];
+                  children.push(nativeDocxParagraph([
+                    nativeDocxTextRun('正确答案: ', { size: 24, color: '16A34A' }), ...answerRuns
+                  ], { after: 120 }));
+                }
               }
             }
           }
@@ -13605,10 +13761,11 @@ Typr["U"] = {
   // ReferenceError，导致面板渲染完却在绑定事件前中断 —— 表现为
   // “面板能看见，但所有按钮都点不动”。
   const BATCH_PACING_PROFILES = Object.freeze({
-    // 保守（默认）：仍然留一点间隙，但不再“每章等十几秒”
+    // 保守档在请求之间留出较长间隔。
     // 语义：提取到题目即进入下一节，间隔只用于让学习通把新页渲染出来。
     safe: {
       label: '保守',
+      silentGapMs: 400,                // 静默请求起点的最小间隔，包含网络和解析耗时
       navigationGap: [1200, 2200],     // 两次章节跳转之间的间隔
       navigationSettle: [500, 900],     // 跳转后等新页面渲染
       taskSwitch: [350, 700],           // 同一章内切换测验
@@ -13620,6 +13777,7 @@ Typr["U"] = {
     // 标准：几乎不等
     normal: {
       label: '标准',
+      silentGapMs: 250,
       navigationGap: [700, 1400],
       navigationSettle: [300, 600],
       taskSwitch: [220, 450],
@@ -13628,9 +13786,10 @@ Typr["U"] = {
       longRestEvery: [80, 120],
       longRest: [4000, 8000],
     },
-    // 快速：提完立刻下一节
+    // 快速（默认）：提完立刻下一节
     fast: {
       label: '快速',
+      silentGapMs: 150,
       navigationGap: [300, 700],
       navigationSettle: [150, 350],
       taskSwitch: [120, 260],
@@ -13641,12 +13800,12 @@ Typr["U"] = {
     }
   });
 
-  const BATCH_RISK_PATTERN = /403|429|captcha|验证码|请稍后再试|操作过于频繁|访问频繁|toomanyrequests|frequent/i;
+  const BATCH_RISK_PATTERN = /登录已失效|访问受限|403|429|captcha|验证码|请稍后再试|操作过于频繁|访问频繁|toomanyrequests|frequent/i;
 
   // 脚本版本号（与文件头 @version 保持一致）。面板标题区会显示，
   // 方便用户截图求助时你一眼能看出对方跑的是哪个版本。
   // 修改时必须与头部 @version 同步（.test/batch-de.test.js 有断言）。
-  const XXT_SCRIPT_VERSION = '2.0.1';
+  const XXT_SCRIPT_VERSION = '2.1.8';
 
   // XXT_PANEL_HTML：createPanel 里用到的静态 HTML 骨架。
   // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
@@ -13706,10 +13865,10 @@ Typr["U"] = {
         </section>
         <div class="xxt-primary-actions">
           <button id="xxt-btnExtract" class="xxt-btn xxt-btn-extract">提取本页</button>
-          <button id="xxt-btnBatchExtract" class="xxt-btn-batch" type="button" title="选择课程任务点后，自动提取整门课章节测验">整门课提取</button>
+          <button id="xxt-btnBatchExtract" class="xxt-btn-batch" type="button" title="选择章节，批量提取其中的测验题目">批量提取章节测验</button>
         </div>
         <section id="xxt-batch-live" class="xxt-batch-live xxt-hidden" aria-live="polite">
-          <div class="xxt-batch-live-head"><strong class="xxt-batch-live-title">整门课提取进度</strong><span class="xxt-batch-live-state" data-batch-live-state>准备中</span></div>
+          <div class="xxt-batch-live-head"><strong class="xxt-batch-live-title">章节测验提取进度</strong><span class="xxt-batch-live-state" data-batch-live-state>准备中</span></div>
           <div class="xxt-batch-live-current" data-batch-live-current></div>
           <div class="xxt-batch-live-detail" data-batch-live-detail></div>
           <div class="xxt-batch-live-eta xxt-hidden" data-batch-live-eta></div>
@@ -13717,6 +13876,7 @@ Typr["U"] = {
           <div class="xxt-batch-live-actions">
             <button type="button" class="xxt-hidden" data-batch-live-resume>继续提取</button>
             <button type="button" class="xxt-hidden" data-batch-live-restart>重新开始</button>
+            <button type="button" class="xxt-hidden" data-batch-live-page>切换到页面跳转</button>
             <button type="button" class="xxt-hidden" data-batch-live-stop>暂停提取</button>
           </div>
           <details class="xxt-batch-live-log">
@@ -13887,11 +14047,16 @@ Typr["U"] = {
   const XXT_BATCH_MODAL_HTML = `
       <div class="xxt-batch-box" role="dialog" aria-modal="true" aria-labelledby="xxt-batch-title">
         <div class="xxt-modal-header">
-          <h3 id="xxt-batch-title">📚 按课程任务点提取章节测验</h3>
+          <h3 id="xxt-batch-title">选择章节测验</h3>
           <button class="xxt-modal-close" id="xxt-batch-close" type="button" aria-label="关闭">&times;</button>
         </div>
-        <div class="xxt-batch-note" id="xxt-batch-note">正在从当前课程目录识别任务点。勾选后会读取每个任务点中的真实章节测验任务，再按任务逐个打开和累加提取。</div>
+        <div class="xxt-batch-note" id="xxt-batch-note" role="status">正在读取课程目录…</div>
         <div class="xxt-batch-toolbar">
+          <select id="xxt-batch-mode" aria-label="章节测验提取方式">
+            <option value="silent" selected>接口静默</option>
+            <option value="page">页面跳转</option>
+          </select>
+          <button type="button" id="xxt-batch-page-fallback" class="xxt-hidden">切换到页面跳转</button>
           <button type="button" id="xxt-batch-rescan">重新扫描目录</button>
           <button type="button" id="xxt-batch-select-all">全选</button>
           <button type="button" id="xxt-batch-select-none">取消全选</button>
@@ -14021,6 +14186,7 @@ Typr["U"] = {
     const input = card.querySelector('.xxt-editor-explanation');
     if (!input) return false;
     input.value = result.explanation;
+    card.dataset.aiExplanation = input.value.trim();
     card.dataset.hasExplanation = 'true';
     if (Number.isFinite(Number(result.confidence))) {
       card.dataset.aiExplanationConfidence = String(Number(result.confidence));
@@ -14036,8 +14202,10 @@ Typr["U"] = {
     answerInput.value = result.answer;
     card.dataset.hasAnswer = 'true';
     markAnswerOptions(card, result.answer);
-    if (result.explanation) {
-      card.dataset.aiExplanation = result.explanation;
+    card.dataset.aiAnswer = String(result.answer || '').trim();
+    const explanation = card.querySelector('.xxt-editor-explanation');
+    if (result.explanation && explanation && (!explanation.value.trim() || explanation.value.trim() === card.dataset.aiExplanation)) {
+      applyEditorAiExplanation(card, result);
     }
     if (Number.isFinite(Number(result.confidence))) {
       card.dataset.aiConfidence = String(Number(result.confidence));
@@ -14063,8 +14231,8 @@ Typr["U"] = {
   }
 
   // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
-  function isEditorQuestionSelected(type, question) {
-    return selectedExportQuestionKeys === null || selectedExportQuestionKeys.has(exportQuestionKey(type, question));
+  function isEditorQuestionSelected(type, index) {
+    return selectedExportQuestionKeys === null || selectedExportQuestionKeys.has(exportQuestionKey(type, index));
   }
 
   // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
@@ -14809,8 +14977,8 @@ Typr["U"] = {
 
   // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
   function currentBatchProfile() {
-    const key = (currentSettings.batchPacing && BATCH_PACING_PROFILES[currentSettings.batchPacing])
-      ? currentSettings.batchPacing : 'safe';
+    const key = Object.hasOwn(BATCH_PACING_PROFILES, currentSettings.batchPacing)
+      ? currentSettings.batchPacing : DEFAULT_SETTINGS.batchPacing;
     return { key, ...BATCH_PACING_PROFILES[key] };
   }
 
@@ -14923,6 +15091,7 @@ Typr["U"] = {
       running: false,
       stopped: true,
       title: saved.title || '',
+      silent: saved.silent === true, courseKey: saved.courseKey || '',
       results: {},
       typeOrder: Array.isArray(saved.typeOrder) && saved.typeOrder.length
         ? saved.typeOrder.filter(type => QUESTION_BANK_SLOTS.includes(type))
@@ -14936,6 +15105,7 @@ Typr["U"] = {
       selectedTaskPoints,
       nextIndex: Math.max(0, Number(saved.nextIndex) || 0),
       failedList: Array.isArray(saved.failedList) ? saved.failedList.map(item => ({ ...item })) : [],
+      noQuizCount: Number(saved.noQuizCount) || 0,
       // 失败退避必须从存档带回：旧实现在恢复时清零，刚被风控放慢的节奏
       // 会立刻回到原速，很容易二次触发风控。旧存档无此字段时默认为 0。
       failStreak: Math.max(0, Number(saved.failStreak) || 0),
@@ -14946,6 +15116,41 @@ Typr["U"] = {
       logs: Array.isArray(saved.logs) ? saved.logs.slice() : [],
       restoredAt: saved.savedAtText || ''
     };
+    // 旧版将读卡上限记为失败或待核对。恢复时保留真正的请求和测验错误。
+    if (run.silent) {
+      const limitMessage = /^已读取 \d+ 张卡片，未确认章节结束/;
+      const limited = new Set((Array.isArray(saved.scanWarnings) ? saved.scanWarnings : []).map(item => item.knowledgeId));
+      for (const item of run.failedList) {
+        if (limitMessage.test(item.reason)) limited.add(item.knowledgeId);
+      }
+      run.failedList = run.failedList.filter(item => {
+        if (limitMessage.test(item.reason)) return false;
+        if (item.reason !== '未发现章节测验任务') return true;
+        if (!limited.has(item.knowledgeId)) {
+          run.noQuizCount++;
+          const entry = selectedTaskPoints[item.chapterIndex];
+          if (entry && entry.knowledgeId === item.knowledgeId) {
+            entry.state = 'noQuiz';
+            entry.detail = '未发现章节测验，已跳过';
+          }
+        }
+        return false;
+      });
+      run.failed = run.failedList.length;
+      for (const entry of selectedTaskPoints) {
+        if (entry.state !== 'review' && !limited.has(entry.knowledgeId)) continue;
+        entry.scanLimited = true;
+        if (run.failedList.some(item => item.knowledgeId === entry.knowledgeId)) {
+          entry.state = 'failed';
+          entry.detail = '有测验未能提取，请查看失败清单';
+        } else if (entry.state !== 'pending' && entry.state !== 'current') {
+          const extracted = entry.tasks.some(task => task.state === 'done');
+          entry.state = extracted ? 'done' : 'scanned';
+          entry.detail = extracted ? '已提取章节测验' : '已读取的卡片中未发现测验';
+        }
+      }
+      run.logs = run.logs.filter(log => !/已读取 \d+ 张卡片，未确认章节结束/.test(log.message));
+    }
     QUESTION_BANK_SLOTS.forEach(type => {
       run.results[type] = ((saved.results || {})[type] || []).filter(Boolean);
     });
@@ -15149,6 +15354,7 @@ Typr["U"] = {
 
   // createPanel 内无状态依赖的小工具，放到顶层方便复用与测试。
   function isBatchIframeMessageForRun(run) {
+    if (run?.silent) return false;
     if (!run) return false;
     if (!run.expectedTargetUrl) return !!(run.activeTask && isBatchNativeTaskActive(run.activeTask));
     const href = window.__xxt_iframe_context && window.__xxt_iframe_context.href || '';
@@ -15219,12 +15425,14 @@ Typr["U"] = {
   // 前者按题型缩小范围，后者按题目缩小范围。
   let activeTypeFilter = null;
 
-  function exportQuestionKey(type, question) {
-    return bankQuestionIdentity(type, question);
+  // 导出勾选针对本次列表中的位置，同题面仍可分开选择。删除后按新下标重建。
+  function exportQuestionKey(type, index) {
+    return type + ':' + index;
   }
 
   function resetExportQuestionSelection() {
     selectedExportQuestionKeys = null;
+    activeTypeFilter = null;
   }
 
   // 按题型筛选后的数据。filterType 为 null 时原样返回。
@@ -15247,8 +15455,8 @@ Typr["U"] = {
     }
     let count = 0;
     (typed.typeOrder || Object.keys(typed.results)).forEach(type => {
-      (typed.results[type] || []).forEach(question => {
-        if (selectedExportQuestionKeys.has(exportQuestionKey(type, question))) count++;
+      (typed.results[type] || []).forEach((question, index) => {
+        if (selectedExportQuestionKeys.has(exportQuestionKey(type, index))) count++;
       });
     });
     return count;
@@ -15262,7 +15470,7 @@ Typr["U"] = {
     // 用 QUESTION_BANK_SLOTS（含待归类）而不是 QUESTION_BANK_TYPES：
     // 否则在编辑器里勾选过题目后，待归类题会被整类丢掉。
     const results = Object.fromEntries(QUESTION_BANK_SLOTS.map(type => [type,
-      (typed.results[type] || []).filter(question => selectedExportQuestionKeys.has(exportQuestionKey(type, question)))
+      (typed.results[type] || []).filter((question, index) => selectedExportQuestionKeys.has(exportQuestionKey(type, index)))
     ]));
     const typeOrder = (typed.typeOrder || QUESTION_BANK_SLOTS).filter(type => results[type] && results[type].length);
     return createExtractedDataFromResults(results, typeOrder, typed.title);
@@ -15562,12 +15770,11 @@ Typr["U"] = {
     const pacingBtns = modal.querySelectorAll('[data-pacing]');
     const pacingInfo = modal.querySelector('#xxt-pacing-info');
     const updatePacingUI = () => {
-      const current = currentSettings.batchPacing || 'safe';
-      pacingBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.pacing === current));
-      const profile = BATCH_PACING_PROFILES[current] || BATCH_PACING_PROFILES.safe;
+      const profile = currentBatchProfile();
+      pacingBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.pacing === profile.key));
       if (pacingInfo) {
         pacingInfo.textContent =
-          `每章间隔 ${Math.round(profile.navigationGap[0] / 1000)}~${Math.round(profile.navigationGap[1] / 1000)}s · ` +
+          `静默间隔 ${profile.silentGapMs}ms · 页面跳转 ${profile.navigationGap[0] / 1000}~${profile.navigationGap[1] / 1000}s · ` +
           `每 ${profile.longRestEvery[0]}~${profile.longRestEvery[1]} 章休息 ${Math.round(profile.longRest[0] / 1000)}~${Math.round(profile.longRest[1] / 1000)}s`;
       }
     };
@@ -15852,6 +16059,7 @@ Typr["U"] = {
           const ansToggle = document.getElementById('xxt-ans-toggle');
           if (ansToggle) ansToggle.classList.toggle('xxt-disabled', !hasCorrectAnswer);
           if (els.chkShuffle) els.chkShuffle.checked = entry.shuffle;
+          if (els.chkExplanation) els.chkExplanation.checked = !!entry.withExplanation;
           if (els.chkWrong) els.chkWrong.checked = entry.withWrong;
           if (els.chkBankImport) els.chkBankImport.checked = entry.bankImport || false;
           // 根据格式调整 UI
@@ -15914,20 +16122,20 @@ Typr["U"] = {
           btn.disabled = true;
           btn.textContent = '...';
           try {
-            const { results, typeOrder, title, withAnswers, withWrong, shuffle, bankImport } = entry;
+            const { results, typeOrder, title, withExplanation = false, withAnswers, withWrong, shuffle, bankImport } = entry;
             // 「仅提取成功」的记录没有 format，按 TXT 导出。
             const format = entry.kind === 'extract' ? 'txt' : entry.format;
             const activeResults = shuffle ? shuffleQuestions(results, typeOrder) : results;
             const cleanTitle = (title || '学习通题目').replace(/[\\/:*?"<>|]/g, '_').substring(0, 60);
             if (format === 'word') {
               // Word 历史重导出始终生成原生 Office Open XML .docx。
-              const blob = await generateWordBlob(activeResults, typeOrder, title, withAnswers, withWrong, bankImport);
+              const blob = await generateWordBlob(activeResults, typeOrder, title, withAnswers, withWrong, bankImport, withExplanation);
               const url = URL.createObjectURL(blob);
               const a = document.createElement('a');
               a.href = url; a.download = cleanTitle + '.docx'; a.click();
               URL.revokeObjectURL(url);
             } else if (format === 'pdf') {
-              await generatePdf(activeResults, typeOrder, title, withAnswers, withWrong, cleanTitle + '.pdf');
+              await generatePdf(activeResults, typeOrder, title, withAnswers, withWrong, cleanTitle + '.pdf', withExplanation);
             } else if (format === 'json') {
               // 旧实现漏了 json：fmtNames 没有映射，重新导出也走不到这里，直接给空文件。
               const cleanedResults = Object.fromEntries(
@@ -15950,9 +16158,9 @@ Typr["U"] = {
             } else {
               const ext = format === 'md' ? '.md' : '.txt';
               const mime = format === 'md' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8';
-              let text = withAnswers
-                ? (format === 'md' ? formatOutputWithAnswersMD(activeResults, typeOrder) : formatOutputWithAnswers(activeResults, typeOrder))
-                : (format === 'md' ? formatOutputMD(activeResults, typeOrder) : formatOutput(activeResults, typeOrder));
+              let text = format === 'md'
+                ? formatOutputMD(activeResults, typeOrder, withAnswers, withExplanation)
+                : formatOutput(activeResults, typeOrder, withAnswers, withExplanation);
               // 含错题标记时追加错题汇总
               if (withWrong) {
                 text += format === 'md' ? formatWrongQuestionsMD(activeResults, typeOrder) : formatWrongQuestionsTXT(activeResults, typeOrder);
@@ -15986,7 +16194,7 @@ Typr["U"] = {
     if (historySearchEl) {
       historySearchEl.addEventListener('input', () => renderHistoryList());
     }
-    // 清空全部：二次确认后直接删 key，不走 saveHistory([]) —— 那会留一个空数组。
+    // 清空全部：二次确认后删除历史。
     if (historyClearBtn) {
       historyClearBtn.addEventListener('click', () => {
         const count = loadHistory().length;
@@ -16099,8 +16307,8 @@ Typr["U"] = {
       }
     }, { signal: uiEventController.signal });
 
-    // ==================== 整门课章节测验批量提取 ====================
-    // 只读取用户勾选的章节测验：每次通过课程目录的原生点击进入下一章，
+    // ==================== 批量提取章节测验 ====================
+    // 默认静默读取勾选小节。选择页面跳转后才通过课程目录进入下一章，
     // 等新题目页/iframe 确认更新后再提取并合并，不会提交答案或修改学习进度。
     const batchModal = document.createElement('div');
     xxtRemoveDuplicateById('xxt-batch-modal');
@@ -16114,6 +16322,11 @@ Typr["U"] = {
     const batchProgress = batchModal.querySelector('#xxt-batch-progress');
     const batchStartButton = batchModal.querySelector('#xxt-batch-start');
     const batchStopButton = batchModal.querySelector('#xxt-batch-stop');
+    const batchMode = batchModal.querySelector('#xxt-batch-mode');
+    const pageFallback = batchModal.querySelector('#xxt-batch-page-fallback');
+    let pageSupplement = null;
+    let batchScan = null;
+    let batchScanCourse = '';
     let batchEntries = [];
 
     // 关闭标签页/刷新前的最后一道保险：同步保存一次（localStorage 是同步的）。
@@ -16238,14 +16451,24 @@ Typr["U"] = {
       document.addEventListener('visibilitychange', onVisible);
     }
 
+    let lastRenderedLog = null;
     function renderBatchLiveLog(run = batchExtractionRun || batchPausedRun) {
       const live = els.batchLive;
       if (!live) return;
       const list = live.querySelector('[data-batch-live-log]');
       const count = live.querySelector('[data-batch-live-log-count]');
       const items = Array.isArray(run && run.logs) ? run.logs : [];
+      const last = items[items.length - 1];
+      if (last && last === lastRenderedLog) return;
+      const renderItem = item => `<div class="xxt-batch-log-item${item.level ? ` is-${escapeHtml(item.level)}` : ''}"><time class="xxt-batch-log-time">${escapeHtml(formatBatchLogTime(item.at))}</time><span>${escapeHtml(item.message)}</span></div>`;
+      if (lastRenderedLog && items[items.length - 2] === lastRenderedLog) {
+        list.insertAdjacentHTML('beforeend', renderItem(last));
+        while (list.childElementCount > items.length) list.firstElementChild.remove();
+      } else {
+        list.innerHTML = items.map(renderItem).join('');
+      }
+      lastRenderedLog = last;
       count.textContent = String(items.length);
-      list.innerHTML = items.map(item => `<div class="xxt-batch-log-item${item.level ? ` is-${escapeHtml(item.level)}` : ''}"><time class="xxt-batch-log-time">${escapeHtml(formatBatchLogTime(item.at))}</time><span>${escapeHtml(item.message)}</span></div>`).join('');
       list.scrollTop = list.scrollHeight;
     }
 
@@ -16273,6 +16496,9 @@ Typr["U"] = {
       const live = els.batchLive;
       if (!live) return;
       const run = batchExtractionRun || batchPausedRun;
+      const switchPage = live.querySelector('[data-batch-live-page]');
+      switchPage.classList.add('xxt-hidden');
+      switchPage.onclick = null;
       if (!run) {
         live.classList.add('xxt-hidden');
         return;
@@ -16295,6 +16521,11 @@ Typr["U"] = {
       stateNode.classList.toggle('is-done', !isRunning && !isPaused);
       currentNode.textContent = message;
       detailNode.textContent = detail;
+      if (!isRunning && !isPaused && run.silent && !run.completed && !run.failed) {
+        detailNode.textContent = '所选章节均未发现测验。若页面中能看到测验，可切换到页面跳转核对。';
+        switchPage.classList.remove('xxt-hidden');
+        switchPage.onclick = () => offerPageSupplement(run);
+      }
       // ETA：只在真正跑起来（且有剩余章节）时显示；暂停/完成时不占位。
       // 不再拼接「已自动放慢至 125%」：自动放慢已经取消。
       if (etaNode) {
@@ -16410,9 +16641,348 @@ Typr["U"] = {
         }
         return '';
       };
-      return { courseId: value('courseId', 'courseid') || '', clazzId: value('clazzid', 'classId', 'classid') || '', cpi: value('cpi') || '' };
+      return { courseId: value('courseId', 'courseid') || '', clazzId: value('clazzid', 'clazzId', 'classId', 'classid') || '', cpi: value('cpi') || '' };
     }
 
+
+    // 接口模式仅使用当前课程与任务卡原有的测验链接。所有响应都在独立文档中解析。
+    const silentOrigin = 'https://mooc1.chaoxing.com';
+    const silentCardLimit = 12;
+
+    function silentCourseKey({ courseId, clazzId }) {
+      return /^\d+$/.test(courseId) && /^\d+$/.test(clazzId) ? courseId + '/' + clazzId : '';
+    }
+
+    function silentUrl(path, params) {
+      const url = new URL('/mooc-ans/' + path, silentOrigin);
+      url.search = new URLSearchParams(params).toString();
+      return url;
+    }
+
+    function isSilentCourseUrl(url) {
+      return /^https:\/\/mooc[12](?:-ans)?\.chaoxing\.com$/.test(url.origin) && !url.username && !url.password;
+    }
+
+    function silentGet(owner, url) {
+      return new Promise((resolve, reject) => {
+        if (owner.stopped) return reject(new Error('已暂停'));
+        let request, finished = false;
+        const finish = (error, response) => {
+          if (finished) return;
+          finished = true;
+          owner.cancelRequest = null;
+          if (error) reject(new Error(error));
+          else resolve(response);
+        };
+        owner.cancelRequest = () => {
+          finish('已暂停');
+          try { request?.abort(); } catch (e) {}
+        };
+        try {
+          request = GM_xmlhttpRequest({
+            method: 'GET', url: url.href, timeout: 25000, responseType: 'text',
+            onload: response => finish('', response),
+            onabort: () => finish('请求已取消'),
+            ontimeout: () => finish('接口请求超时'),
+            onerror: () => finish('接口请求失败，请检查网络和脚本跨域权限')
+          });
+        } catch (e) { finish('无法请求课程接口，请检查用户脚本管理器的跨域权限'); }
+      });
+    }
+
+    async function waitForSilentRead(owner) {
+      if (owner.running && owner.lastReadAt) {
+        // 页面跳转耗时与接口读取无关。串行请求只补足尚未消耗的间隔。
+        const remaining = owner.lastReadAt + currentBatchProfile().silentGapMs - Date.now();
+        if (remaining > 0 && !await waitForBatchRun(owner, remaining)) throw new Error('已暂停');
+      }
+      if (owner.stopped) throw new Error('已暂停');
+      owner.lastReadAt = Date.now();
+    }
+
+    // 越界时接口可能仍返回整套工具栏和脚本。仅在没有有效编号时检查空模板。
+    function silentCardId(doc) {
+      const valid = value => /^(?:0+|-1|null|undefined)$/i.test(value) ? '' : value;
+      const id = valid((doc.querySelector('#cardId')?.value || '').trim());
+      if (id) return id;
+      // 部分模板只在原生卡片配置中提供编号。只读 JSON，不执行页面脚本。
+      for (const script of doc.querySelectorAll('script:not([src])')) {
+        const config = script.textContent.match(/^\s*(?:var\s+)?mArg\s*=\s*(\{[^\r\n]*\})\s*;?\s*$/m);
+        if (!config) continue;
+        try {
+          const arg = JSON.parse(config[1]);
+          const cardId = valid(String(arg?.defaults?.cardid ?? '').trim());
+          if (cardId) return cardId;
+        } catch (e) { /* 无可用编号，继续检查正文 */ }
+      }
+      return '';
+    }
+
+    function silentCardIsEmpty(doc, body) {
+      if (!body || doc.querySelector('iframe, .ans-attach-ct, [data-workid]')) return false;
+      body.querySelectorAll('.func-pop, .translationBox, .colorPop, #auditionAudio').forEach(el => el.remove());
+      const content = body.querySelector('#pageDiv') || body;
+      if (content.querySelector('img, video, audio, embed, object, canvas, svg, math, a[href]')) return false;
+      const text = content.textContent.replace(/[\s\u200b-\u200d\ufeff]/g, '');
+      return !text || /^(?:暂无(?:更多)?(?:卡片|内容)|(?:该)?卡片不存在|没有更多(?:卡片|内容)(?:了)?)[。！!]?$/u.test(text);
+    }
+
+    async function silentPage(owner, url, allowEnd = false) {
+      if (owner.running) await waitForSilentRead(owner);
+      const response = await silentGet(owner, url);
+      if (owner.stopped) throw new Error('已暂停');
+      const status = Number(response.status) || 0;
+      let finalUrl;
+      try { finalUrl = new URL(response.finalUrl || url.href); }
+      catch (e) { throw new Error('无法识别接口返回地址'); }
+      if (status === 403 || status === 429) throw new Error('课程接口 HTTP ' + status);
+      if (status === 401 || /passport|\/login\b/i.test(finalUrl.hostname + finalUrl.pathname)) {
+        throw new Error('登录已失效，请重新登录课程');
+      }
+      if (!isSilentCourseUrl(finalUrl)) throw new Error('课程访问受限，接口跳转到其他站点');
+      if (allowEnd && status === 404) return null;
+      if (status < 200 || status >= 300) throw new Error('课程接口 HTTP ' + status);
+      const html = String(response.responseText || '').trim();
+      if (!html && allowEnd) return null;
+      const doc = parseExamHtmlDocument(html);
+      if (!html || !doc) throw new Error('课程接口返回空页面');
+      const isCard = url.pathname.endsWith('/knowledge/cards');
+      const cardId = isCard ? silentCardId(doc) : '';
+      const checkEmpty = isCard && !cardId;
+      if (checkEmpty || !doc.querySelector('.TiMu, .posCatalog_select, #cardId, iframe[_src]')) {
+        const body = doc.body?.cloneNode(true);
+        body?.querySelectorAll('script,style,noscript,template').forEach(el => el.remove());
+        const message = (doc.title + ' ' + (body?.textContent || '')).trim().slice(0, 1000);
+        if (doc.querySelector('input[type="password"]') || /请先登录|重新登录|登录已失效/.test(message)) {
+          throw new Error('登录已失效，请重新登录课程');
+        }
+        if (/captcha|verifycode/i.test(finalUrl.pathname) || doc.querySelector('input[name="captcha"], #captcha') ||
+            /验证码|安全验证|访问频繁|操作过于频繁|请稍后再试|访问受限|无权访问|403 Forbidden|Too Many Requests/i.test(message)) {
+          throw new Error('课程访问受限或需要验证码，请在课程页面确认');
+        }
+        if (checkEmpty) {
+          if (/系统异常|系统错误|服务器错误|服务不可用|加载失败|请求失败|页面出错|Internal Server Error|Bad Gateway|Service Unavailable/i.test(message)) {
+            throw new Error('任务卡接口返回错误页面');
+          }
+          if (silentCardIsEmpty(doc, body)) {
+            if (!allowEnd) throw new Error('接口未返回可识别的任务卡');
+            return { doc, finalUrl, emptyCard: true };
+          }
+        }
+      }
+      return { doc, finalUrl, cardId };
+    }
+
+    async function silentCatalog(scan, context) {
+      const { courseId, clazzId, cpi } = context;
+      if (!silentCourseKey(context)) throw new Error('缺少课程或班级编号，请先进入课程详情页');
+      const { doc } = await silentPage(scan, silentUrl('mycourse/studentstudycourselist', {
+        courseId, chapterId: '', clazzid: clazzId, cpi, mooc2: 1, isMicroCourse: false
+      }));
+      checkSilentDocument(doc, context);
+      const entries = new Map();
+      for (const node of doc.querySelectorAll('.posCatalog_select[id], ' + BATCH_TASKPOINT_SELECTOR)) {
+        const name = node.querySelector('.posCatalog_name') || node;
+        const target = (name.getAttribute('onclick') || '').match(/getTeacherAjax\s*\(\s*['"]?(\d+)['"]?\s*,\s*['"]?(\d+)/i);
+        if (target && (target[1] !== courseId || target[2] !== clazzId)) continue;
+        const knowledgeId = extractBatchTaskPointId(name) || extractBatchTaskPointId(node);
+        if (!knowledgeId || entries.has(knowledgeId)) continue;
+        entries.set(knowledgeId, {
+          id: 'silent-' + knowledgeId, knowledgeId, label: normalizeBatchText(name.textContent || name.title) || '章节 ' + knowledgeId,
+          selected: true, state: 'pending', kind: 'taskpoint', detail: '', tasks: null
+        });
+      }
+      if (!entries.size) throw new Error('接口未返回可用的章节目录');
+      return Array.from(entries.values());
+    }
+
+    function checkSilentDocument(doc, context, entry, task, emptyCard = false) {
+      const fields = [
+        ['#courseId, #courseid', context.courseId], ['#classId, #clazzId, #clazzid', context.clazzId],
+        ['#knowledgeId, #knowledgeid', entry?.knowledgeId], ['#jobid, #jobId', task?.jobId]
+      ];
+      for (const [selector, expected] of fields) {
+        const actual = doc.querySelector(selector)?.value;
+        if (emptyCard && /^(?:0+|-1|null|undefined)$/i.test(actual?.trim() || '')) continue;
+        if (expected && actual && actual !== expected) throw new Error('返回的课程、章节或测验编号不匹配');
+      }
+    }
+
+    function silentWorkFrame(frame, base, context, entry) {
+      let data;
+      try { data = JSON.parse(frame.getAttribute('data')); } catch (e) {}
+      const raw = frame.getAttribute('_src') || frame.getAttribute('src') || '';
+      let url;
+      try { if (raw) url = new URL(raw, base); } catch (e) {}
+      const isWork = url?.pathname === '/mooc-ans/api/work';
+      if (!data?.workid && !data?.workId && !isWork) return null;
+      const workId = String(data?.workid || data?.workId || url?.searchParams.get('workId') || url?.searchParams.get('workid') || '');
+      const jobId = String(data?.jobid || data?._jobid || frame.getAttribute('jobid') || url?.searchParams.get('jobid') || '');
+      const expected = { courseid: context.courseId, clazzid: context.clazzId, classid: context.clazzId,
+        knowledgeid: entry.knowledgeId, workid: workId, jobid: jobId, cpi: context.cpi };
+      const valid = isWork && isSilentCourseUrl(url) && workId &&
+        Array.from(url.searchParams).every(([key, value]) => {
+          const field = key.toLowerCase();
+          return !Object.hasOwn(expected, field) || !expected[field] || value === expected[field];
+        });
+      const dynamic = !raw && workId && jobId && frame.matches('iframe[module="work"], iframe.ans-work-module');
+      const nativeTaskLabel = String(data?.title || frame.title || '章节测验');
+      return {
+        id: entry.id + '/' + (jobId || workId), workId, jobId, nativeTaskLabel,
+        label: entry.label + ' · ' + nativeTaskLabel, state: 'pending',
+        workUrl: valid ? url : null, dynamic: !!dynamic
+      };
+    }
+
+    async function silentCards(run, context, entry) {
+      const seen = new Set(), tasks = new Map();
+      const completed = new Set((entry.tasks || []).filter(t => t.state === 'done').map(t => t.id));
+      let ended = false;
+      for (let num = 0; num < silentCardLimit; num++) {
+        const cardUrl = silentUrl('knowledge/cards', {
+          clazzid: context.clazzId, courseid: context.courseId, knowledgeid: entry.knowledgeId,
+          num, ut: 's', cpi: context.cpi, mooc2: 1, isMicroCourse: false, editorPreview: 0
+        });
+        const page = await silentPage(run, cardUrl, num > 0);
+        if (!page) { ended = true; break; }
+        const { doc, finalUrl } = page;
+        checkSilentDocument(doc, context, entry, null, page.emptyCard);
+        if (page.emptyCard) { ended = true; break; }
+        const { cardId } = page;
+        const frames = doc.querySelectorAll('iframe');
+        if (cardId && seen.has(cardId)) {
+          ended = true;
+          break;
+        }
+        if (cardId) seen.add(cardId);
+        for (const frame of frames) {
+          const task = silentWorkFrame(frame, finalUrl, context, entry);
+          if (!task || tasks.get(task.id)?.workUrl) continue;
+          if (task.dynamic) task.cardUrl = cardUrl;
+          if (!task.workUrl && tasks.get(task.id)?.cardUrl) continue;
+          if (completed.has(task.id)) task.state = 'done';
+          tasks.set(task.id, task);
+        }
+      }
+      // 读满卡片只表示达到了请求上限，不能据此推断有测验遗漏。
+      entry.scanLimited = !ended;
+      // 断点或重试时，接口漏掉旧任务仍需提示，同时继续处理其他可用测验。
+      for (const task of entry.tasks || []) {
+        if (task.state !== 'done' && !tasks.has(task.id)) {
+          tasks.set(task.id, { id: task.id, nativeTaskLabel: task.nativeTaskLabel, missing: true, state: 'pending' });
+        }
+      }
+      // 章内暂停后会重试未完成测验。只更新当前节的失败记录，避免补提成功后仍弹旧错误。
+      if (entry.tasks?.length && run.failedList?.length) {
+        run.failedList = run.failedList.filter(item => item.knowledgeId !== entry.knowledgeId);
+        run.failed = run.failedList.length;
+      }
+      entry.tasks = Array.from(tasks.values());
+      return entry.tasks;
+    }
+
+    // 原始卡片可能只提供 module="work" 和任务编号，测验链接由学习通渲染时生成。
+    // 只加载已选且已确认有测验的那张原生卡片，不拼接签名，不操作卡片中的按钮。
+    async function renderSilentCard(run, context, entry, task) {
+      await waitForSilentRead(run);
+      const card = document.createElement('iframe');
+      card.setAttribute('data-xxt-batch-frame', 'silent');
+      card.setAttribute('aria-hidden', 'true');
+      card.setAttribute('allow', "autoplay 'none'");
+      card.tabIndex = -1;
+      card.inert = true;
+      card.style.cssText = 'position:fixed!important;left:-10000px!important;top:0!important;width:960px!important;height:720px!important;pointer-events:none!important;border:0!important;';
+      card.src = task.cardUrl.href;
+      const matches = ids => ids && ids.jobId === task.jobId && ids.knowledgeId === entry.knowledgeId &&
+        ids.courseId === context.courseId && ids.clazzId === context.clazzId;
+      const complete = result => hasQuestions(result) && !findIncompleteQuestions(result).length;
+      let received, cancelled = false, incomplete = false;
+      const deadline = Date.now() + 20000;
+      // 消息、加载和暂停均立即唤醒。仅在页面没有事件时轮询动态插入的子帧。
+      let wakeRead = null;
+      const wake = () => wakeRead?.();
+      const waitForChange = () => new Promise(resolve => {
+        const timer = setTimeout(wake, 200);
+        wakeRead = () => {
+          clearTimeout(timer);
+          wakeRead = null;
+          resolve();
+        };
+      });
+      const cancel = () => { cancelled = true; wake(); card.remove(); };
+      card.addEventListener('load', wake);
+      const readRenderedWork = async (frame, depth = 0) => {
+        let doc;
+        try { doc = frame.contentDocument; } catch (e) { return null; }
+        if (!doc || !doc.body || depth > 3) return null;
+        if (doc.querySelector('input[type="password"]')) throw new Error('登录已失效，请重新登录课程');
+        if (doc.querySelector('input[name="captcha"], #captcha') || /安全验证|验证码|访问受限/.test(doc.title)) {
+          throw new Error('测验访问受限或需要验证码，请在课程页面确认');
+        }
+        if (documentHasQuestionContainer(doc) && matches(batchWorkIdentity(doc))) {
+          await prepareFontCipherDecoder(doc);
+          const result = extractFromRoot(doc);
+          if (complete(result)) return result;
+          incomplete = true;
+        }
+        for (const child of doc.querySelectorAll('iframe')) {
+          const found = await readRenderedWork(child, depth + 1);
+          if (found) return found;
+        }
+        return null;
+      };
+      appendBatchLog('测验链接由学习通动态生成，正在后台加载本节测验卡。');
+      document.body.appendChild(card);
+      const source = card.contentWindow;
+      try {
+        run.cancelRequest = cancel;
+        // 跨域时只接受这个临时窗口逐层回传的结果，避免覆盖本页题目缓存。
+        silentFrameReceivers.set(source, event => {
+          if (event.origin !== task.cardUrl.origin || event.data.type !== 'xxt-iframe-result') return;
+          if (!matches(event.data.context?.workIdentity)) return;
+          if (complete(event.data.data)) {
+            received = event.data.data;
+            wake();
+          }
+          else incomplete = true;
+        });
+        while (!cancelled && !run.stopped && Date.now() < deadline) {
+          const result = received || await readRenderedWork(card);
+          if (run.stopped || cancelled) break;
+          if (received || result) return received || result;
+          await waitForChange();
+        }
+        if (cancelled || run.stopped) throw new Error('已暂停');
+        throw new Error(incomplete ? '测验卡题目不完整，请切换到“页面跳转”核对' : '后台测验卡未返回匹配的题目，请切换到“页面跳转”核对');
+      } finally {
+        card.removeEventListener('load', wake);
+        silentFrameReceivers.delete(source);
+        if (run.cancelRequest === cancel) run.cancelRequest = null;
+        card.remove();
+      }
+    }
+
+    async function silentWork(run, context, entry, task) {
+      if (task.missing) throw new Error('重新扫描未找到上次未完成的测验，请核对章节内容');
+      if (task.cardUrl) return renderSilentCard(run, context, entry, task);
+      if (!task.workUrl) throw new Error('卡片缺少有效的测验链接，或链接与当前课程不匹配');
+      const { doc, finalUrl } = await silentPage(run, task.workUrl);
+      checkSilentDocument(doc, context, entry, task);
+      for (const image of doc.querySelectorAll('img')) {
+        const raw = resolveImageUrl(image);
+        if (raw && !/^(?:https?:|data:|blob:)/i.test(raw)) {
+          try {
+            const src = new URL(raw, finalUrl);
+            if (src.protocol === 'https:') image.setAttribute('src', src.href);
+          } catch (e) {}
+        }
+      }
+      await prepareFontCipherDecoder(doc);
+      const result = extractFromRoot(doc);
+      if (!hasQuestions(result)) throw new Error('接口未返回可提取的题目，请切换到“页面跳转”核对');
+      if (findIncompleteQuestions(result).length) throw new Error('接口返回的题目缺少题干或选项，请切换到“页面跳转”核对');
+      return result;
+    }
 
     function getBatchHostWindows() {
       const windows = [];
@@ -16454,7 +17024,7 @@ Typr["U"] = {
 
     // 学习通在“当前章节还有任务点未完成”时会弹层阻断跳转：弹窗只有
     // 「去学习 / 下一节」两个按钮，而 PCount.next 同样会被拦住。批量提取
-    // 必须自动点其中的「下一节」，否则整门课提取会永远卡在同一章。
+    // 必须自动点其中的「下一节」，否则批量提取章节测验会永远卡在同一章。
     //
     // 踩过的坑：学习通这个弹窗没有 layui / artDialog 之类的稳定 class，
     // 按类名找必然漏；因此改为「文本锚点 → 反向找最小可见容器」的定位方式，
@@ -16779,19 +17349,32 @@ Typr["U"] = {
 
     function renderBatchEntries() {
       const running = !!(batchExtractionRun && batchExtractionRun.running);
+      batchMode.disabled = running || !!batchPausedRun;
+      // 批量运行时目录窗口已关闭，结果通过进度面板展示。暂停或完成时再重绘。
+      if (running && batchExtractionRun.silent && !batchModal.classList.contains('open')) return;
+      for (const button of batchModal.querySelectorAll('#xxt-batch-select-all, #xxt-batch-select-none')) {
+        button.disabled = running || !!batchPausedRun || !batchEntries.length;
+      }
       if (!batchEntries.length) {
+        if (batchMode.value === 'silent') {
+          batchList.innerHTML = '<div class="xxt-batch-empty"></div>';
+          batchList.firstChild.textContent = batchScan ? '正在读取课程目录…' : '暂无可选章节，请按上方提示操作。';
+          batchStartButton.disabled = true;
+          return;
+        }
         batchList.innerHTML = '<div class="xxt-batch-empty">未在当前页面识别到可用任务点。请先进入课程详情并展开右侧课程目录，再点击“重新扫描目录”。</div>';
         batchStartButton.disabled = true;
         return;
       }
       batchList.innerHTML = batchEntries.map((entry, index) => {
-        const stateText = entry.state === 'current' ? '提取中' : entry.state === 'done' ? '已提取' : entry.state === 'failed' ? '已跳过' : '待提取';
+        const stateText = entry.state === 'current' ? '提取中' : entry.state === 'done' ? '已提取' : entry.state === 'failed' ? '已跳过'
+          : entry.state === 'scanned' ? '已扫描' : entry.state === 'noQuiz' ? '无测验' : '待提取';
         const stateClass = entry.state === 'current' ? ' is-current' : entry.state === 'done' ? ' is-done' : entry.state === 'failed' ? ' is-failed' : '';
         const meta = entry.detail || (entry.kind === 'taskpoint'
           ? `任务点 ${entry.knowledgeId}：开始后自动读取其中的章节测验任务`
           : `任务点 ${entry.taskPointId} · workId ${entry.workId}`);
         return `<label class="xxt-batch-item${stateClass}" data-batch-entry-id="${escapeHtml(entry.id)}">
-          <input type="checkbox" class="xxt-dialog-checkbox" data-batch-select="${index}"${entry.selected ? ' checked' : ''}${running ? ' disabled' : ''}>
+          <input type="checkbox" class="xxt-dialog-checkbox" data-batch-select="${index}"${entry.selected ? ' checked' : ''}${running || batchPausedRun ? ' disabled' : ''}>
           <span class="xxt-batch-item-main"><span class="xxt-batch-item-title">${escapeHtml(entry.label)}</span><span class="xxt-batch-item-meta">${escapeHtml(meta)}</span></span>
           <span class="xxt-batch-item-state">${stateText}</span>
         </label>`;
@@ -16815,10 +17398,22 @@ Typr["U"] = {
       const total = QUESTION_BANK_SLOTS.reduce((sum, type) => sum + run.results[type].length, 0);
       if (!total) return false;
 
+      if (run.courseKey && run.courseKey !== silentCourseKey(getBatchCourseContext())) {
+        batchEntries = [];
+        batchNote.textContent = '另一门课程还有未完成的提取。返回原课程可继续，点“重新扫描目录”会丢弃该存档。';
+        renderBatchEntries();
+        batchMode.disabled = true;
+        return true;
+      }
+      batchMode.value = run.silent ? 'silent' : 'page';
+      batchScanCourse = run.courseKey;
+      batchEntries = run.selectedTaskPoints;
+      batchEntries.forEach(entry => { entry.kind = 'taskpoint'; });
       batchPausedRun = run;
+      renderBatchEntries();
       const resumePoint = describeBatchResumePoint(run);
       batchNote.textContent =
-        `检测到上次未完成的整门课提取（保存在 ${saved.savedAtText}）：` +
+        `检测到上次未完成的章节测验提取（保存在 ${saved.savedAtText}）：` +
         `已完成 ${run.completed} 个测验、累计 ${total} 题，进度停在${resumePoint ? `「${resumePoint}」` : `第 ${run.nextIndex + 1} 章`}。` +
         `点“继续提取”可从断点恢复；点“重新扫描目录”会丢弃该存档。`;
       batchStartButton.textContent = '继续提取';
@@ -16831,21 +17426,95 @@ Typr["U"] = {
       return true;
     }
 
-    function refreshBatchScan() {
-      if (batchExtractionRun && batchExtractionRun.running) return;
+    function cancelBatchScan() {
+      if (!batchScan) return;
+      batchScan.stopped = true;
+      batchScan.cancelRequest?.();
+      batchScan = null;
+    }
+
+    // 只打开页面目录，等用户确认勾选范围后才允许翻页。
+    function offerPageSupplement(run) {
+      if (batchExtractionRun || batchPausedRun || run.courseKey !== silentCourseKey(getBatchCourseContext())) {
+        showStatus(els, '当前课程或提取进度已改变，请重新打开章节测验提取窗口。', 'warn');
+        return;
+      }
+      const targets = run.failedList?.length ? run.failedList : run.selectedTaskPoints;
+      pageSupplement = {
+        courseKey: run.courseKey, title: run.title, results: run.results, typeOrder: run.typeOrder,
+        ids: new Set(targets.map(item => item.knowledgeId).filter(Boolean))
+      };
+      batchMode.value = 'page';
+      refreshBatchScan();
+      batchModal.classList.add('open');
+    }
+
+    async function refreshBatchScan() {
+      if (batchExtractionRun?.running) return;
+      cancelBatchScan();
       batchPausedRun = null;
+      batchScanCourse = '';
+      pageFallback.classList.add('xxt-hidden');
+      if (batchMode.value === 'silent') {
+        pageSupplement = null;
+        const scan = batchScan = {};
+        const context = getBatchCourseContext();
+        batchEntries = [];
+        batchNote.textContent = '正在读取课程目录，不会切换当前页面。';
+        updateBatchProgress('');
+        renderBatchEntries();
+        try {
+          const entries = await silentCatalog(scan, context);
+          if (scan.stopped) return;
+          batchScanCourse = silentCourseKey(context);
+          batchEntries = entries;
+          batchNote.textContent = '已识别 ' + entries.length + ' 个任务点，默认全选。动态测验会在后台加载原生卡片。不会切换页面或提交答案，平台可能记录访问。';
+          updateBatchProgress('已选择 ' + entries.length + ' 个课程任务点');
+        } catch (error) {
+          if (scan.stopped) return;
+          const restricted = BATCH_RISK_PATTERN.test(error.message);
+          pageFallback.classList.toggle('xxt-hidden', restricted);
+          batchNote.textContent = '静默读取目录失败：' + error.message + '。' + (restricted
+            ? '请先在课程页面确认登录或完成验证，访问恢复后再重新扫描目录。'
+            : '可重新扫描目录，或切换到页面跳转，从已展开的课程目录中选择章节。');
+        } finally {
+          if (batchScan === scan) {
+            batchScan = null;
+            renderBatchEntries();
+          }
+        }
+        return;
+      }
       batchEntries = scanChapterTestEntries();
-      batchNote.textContent = batchEntries.length
-        ? `已识别 ${batchEntries.length} 个课程任务点。默认已全选；开始后会从每个任务点的真实任务列表中逐个提取章节测验。`
-        : '未识别到课程任务点。请先展开课程目录；若目录在 iframe 中，确认其内容已经加载完成后再扫描。';
-      updateBatchProgress(batchEntries.length ? `已选择 ${batchEntries.length} 个课程任务点` : '');
+      const context = getBatchCourseContext();
+      batchScanCourse = silentCourseKey(context);
+      if (pageSupplement) {
+        const { ids, courseKey } = pageSupplement;
+        if (courseKey !== batchScanCourse) {
+          batchEntries = [];
+          batchNote.textContent = '课程已改变，请回到原课程后重新扫描目录。';
+        } else {
+          batchEntries.forEach(entry => { entry.selected = ids.has(entry.knowledgeId); });
+          const selected = batchEntries.filter(entry => entry.selected).length;
+          const missing = ids.size - selected;
+          batchNote.textContent = `页面跳转已匹配 ${selected} / ${ids.size} 节。` +
+            (missing ? `还有 ${missing} 节未匹配，请展开课程目录后重新扫描，或手动勾选。` : '') +
+            '确认后点“开始提取”才会翻页，新增题目会与本次静默结果合并去重。';
+        }
+      } else {
+        batchNote.textContent = batchEntries.length
+          ? `已识别 ${batchEntries.length} 个课程任务点，默认全选。点击“开始提取”后会逐节翻页提取章节测验。`
+          : '未识别到课程任务点。请先展开课程目录，等目录加载完成后重新扫描。';
+      }
+      const selectedCount = batchEntries.filter(entry => entry.selected).length;
+      updateBatchProgress(batchEntries.length ? `已选择 ${selectedCount} 个课程任务点` : '');
       renderBatchEntries();
     }
 
     // ==================== 批量提取的节奏与限速 ====================
     // 设计原则（针对学校/平台的风控）：
     // 1) 不用固定间隔。固定间隔本身是最明显的机器特征，所有等待都加随机抖动。
-    // 2) 默认采用保守档位，每章之间留出足够「像人在看题」的时间。
+    // 2) 默认使用快速档，尊重已保存的节奏选择。
     // 3) 每处理若干章插入一次长休息（相当于人离开一下），避免持续高频。
     // 4) 失败会触发指数退避，遇到 403/429 等风控信号直接自动暂停。
     // 5) 页面不可见（切到别的标签/最小化）时自动延长等待，不后台刷请求。
@@ -16884,8 +17553,10 @@ Typr["U"] = {
       while (Date.now() < deadline) {
         if (run && (run.stopped || !batchExtractionRun || batchExtractionRun.id !== run.id)) return false;
         // 等待期间也可能被“任务点未完成”弹层拦住，每次轮询顺手清一下。
-        for (const host of getBatchHostWindows()) {
-          try { clickBatchBlockingDialogNext(host); } catch (e) {}
+        if (!run?.silent) {
+          for (const host of getBatchHostWindows()) {
+            try { clickBatchBlockingDialogNext(host); } catch (e) {}
+          }
         }
         await batchSleep(Math.min(200, Math.max(1, deadline - Date.now())));
       }
@@ -17015,6 +17686,7 @@ Typr["U"] = {
       stopBatchTitleFlash();
       if (batchExtractionRun && batchExtractionRun.running) {
         batchExtractionRun.stopped = true;
+        batchExtractionRun.cancelRequest?.();
         stopBatchDialogGuard();
         // 停止时立即落盘，不等节流定时器。
         try { saveBatchProgress(batchExtractionRun); } catch (e) {}
@@ -17048,6 +17720,16 @@ Typr["U"] = {
       }
       clearBatchResumeCooldown();
       const shouldResume = !!(options.resume && batchPausedRun);
+      const context = getBatchCourseContext();
+      const silent = shouldResume ? !!batchPausedRun.silent : batchMode.value === 'silent';
+      if (batchScan) return;
+      const expectedCourse = shouldResume ? batchPausedRun.courseKey : pageSupplement?.courseKey || batchScanCourse;
+      if ((silent || expectedCourse) && (!silentCourseKey(context) ||
+          expectedCourse !== silentCourseKey(context))) {
+        batchNote.textContent = '课程已改变，请返回原课程继续，或重新扫描目录。';
+        showStatus(els, batchNote.textContent, 'warn');
+        return;
+      }
       if (options.restart) resetBatchForRestart();
       let selectedTaskPoints;
       let startIndex = 0;
@@ -17061,7 +17743,7 @@ Typr["U"] = {
         // 恢复存档时，selectedTaskPoints 只有精简字段（无 DOM 引用），
         // 需要重新扫描目录并把 label/knowledgeId 对齐到当前页面的真实任务点，
         // 否则导航函数拿不到 tab 元素会全部失败。
-        if (selectedTaskPoints.length && !selectedTaskPoints[0].__fromScan) {
+        if (!run.silent && selectedTaskPoints.length && !selectedTaskPoints[0].__fromScan) {
           const scanned = scanChapterTestEntries();
           const byKnowledge = new Map(scanned.map(entry => [String(entry.knowledgeId), entry]));
           const byLabel = new Map(scanned.map(entry => [String(entry.label || '').trim(), entry]));
@@ -17104,20 +17786,32 @@ Typr["U"] = {
         if (!(run.failStreak > 0)) run.failStreak = 0;
       } else {
         selectedTaskPoints = batchEntries.filter(entry => entry.selected);
-        selectedTaskPoints.forEach(entry => { entry.__fromScan = true; });
+        selectedTaskPoints.forEach(entry => {
+          entry.__fromScan = true;
+          if (silent) { entry.tasks = null; entry.state = 'pending'; entry.detail = ''; }
+        });
         run = {
           id: `batch-run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           running: true, stopped: false, results: Object.fromEntries(QUESTION_BANK_SLOTS.map(type => [type, []])), typeOrder: [],
           added: 0, skipped: 0, answersFilled: 0, completed: 0, taskPointsCompleted: 0, failed: 0, activeFrame: null,
+          silent, courseKey: silentCourseKey(context),
           selectedTaskPoints, nextIndex: 0, noTasks: false
         };
       }
       if (!selectedTaskPoints.length) return;
+      if (!shouldResume && !silent && pageSupplement) {
+        run.title = pageSupplement.title;
+        run.results = pageSupplement.results;
+        run.typeOrder = pageSupplement.typeOrder.slice();
+        pageSupplement = null;
+      }
+      run.pauseReason = '';
       run.selectedTaskPoints = selectedTaskPoints;
       run.nextIndex = startIndex;
       run.chapterIndex = startIndex;
-      run.title = run.title || (typeof getBatchCourseContext === 'function'
-        ? (getBatchCourseContext().courseName || '') : '');
+      const courseName = document.querySelector('#courseName, .courseName, .course-name');
+      run.title = run.title || normalizeBatchText(courseName?.value || courseName?.textContent || courseName?.title)
+        || derivePageQuestionSource()?.course || '';
       batchExtractionRun = run;
       // 全新开始时清掉旧存档；继续时保留（会立刻被覆盖）。
       if (!shouldResume) clearBatchProgress();
@@ -17132,7 +17826,8 @@ Typr["U"] = {
       }
       {
         const profile = currentBatchProfile();
-        appendBatchLog(
+        if (run.silent) appendBatchLog(`静默读取 · ${profile.label}档，串行请求间隔至少 ${profile.silentGapMs} 毫秒。`);
+        else appendBatchLog(
           `节奏档位：${profile.label}（已关闭自动放慢）：提完题目就直接进入下一节，` +
           `仅保留 ${Math.round(profile.navigationGap[0] / 1000)}~${Math.round(profile.navigationGap[1] / 1000)} 秒抖动间隔；` +
           `每 ${profile.longRestEvery[0]}~${profile.longRestEvery[1]} 章短休 ${Math.round(profile.longRest[0] / 1000)}~${Math.round(profile.longRest[1] / 1000)} 秒。`
@@ -17146,7 +17841,7 @@ Typr["U"] = {
       batchModal.classList.remove('open');
       // 全程守护：批量运行期间每 900ms 自动关掉“任务点未完成”弹层，
       // 不依赖具体卡在哪个等待点（等页面稳定/等任务卡/等题目/节奏间隔）。
-      startBatchDialogGuard();
+      if (!run.silent) startBatchDialogGuard();
       updateBatchProgress(
         shouldResume ? `继续提取：从第 ${startIndex + 1} / ${selectedTaskPoints.length} 章开始` : `正在读取 ${selectedTaskPoints.length} 个任务点…`,
         `已完成 ${run.completed} 个测验，累计 ${batchQuestionCount(run)} 题；视频等非测验任务会自动跳过。`,
@@ -17154,7 +17849,6 @@ Typr["U"] = {
       );
       renderBatchEntries();
 
-      const context = getBatchCourseContext();
       for (let index = startIndex; index < selectedTaskPoints.length; index++) {
         if (run.stopped) break;
         // 长休息：每若干章插入一次人工停顿，降低风控概率。
@@ -17162,7 +17856,7 @@ Typr["U"] = {
         const chapterStartedAt = Date.now();
         const entry = selectedTaskPoints[index];
         run.nextIndex = index;
-        entry.state = 'current'; entry.detail = `正在按 knowledgeId ${entry.knowledgeId} 跳转任务点…`;
+        entry.state = 'current'; entry.detail = run.silent ? '正在静默读取任务卡…' : `正在按 knowledgeId ${entry.knowledgeId} 跳转任务点…`;
         appendBatchLog(`第 ${index + 1} / ${selectedTaskPoints.length} 章：正在进入“${entry.label}”。`);
         updateBatchProgress(
           `第 ${index + 1} / ${selectedTaskPoints.length} 章 · 正在读取任务卡`,
@@ -17171,47 +17865,62 @@ Typr["U"] = {
         );
         renderBatchEntries();
         try {
-          // 首项按目录原生进入；后续项直接点页面底部“下一节”。若选中的
-          // 章节不是相邻项或页面未响应，才回退到目录原生函数。
-          let reached = false;
-          if (index > startIndex && index > 0) {
-            if (!await waitForBatchNavigationGap(run)) break;
-            run.lastNavigationAt = Date.now();
-            reached = await activateBatchNextTaskPoint(selectedTaskPoints[index - 1], entry, context);
-          }
-          if (!reached) {
-            // 原生“下一节”不可用或未响应时，再用目录自己的导航函数回退；
-            // 同样记录一次切换时间，避免连续触发课程页请求。
-            // 进入前先清一遍“任务点未完成”弹层，否则它会在 reload 后再次拦住跳转。
-            await drainBatchBlockingDialogs(800);
-            run.lastNavigationAt = Date.now();
-            reached = await activateBatchTaskPoint(entry, context);
-            if (reached) {
-              await waitForBatchTaskPointActive(entry, 4000);
-              // 目录导航后也可能弹层，再清一次。
-              await drainBatchBlockingDialogs(800);
+          let tasks;
+          if (run.silent) {
+            tasks = await silentCards(run, context, entry);
+          } else {
+            // 首项按目录原生进入；后续项直接点页面底部“下一节”。若选中的
+            // 章节不是相邻项或页面未响应，才回退到目录原生函数。
+            let reached = false;
+            if (index > startIndex && index > 0) {
+              if (!await waitForBatchNavigationGap(run)) break;
+              run.lastNavigationAt = Date.now();
+              reached = await activateBatchNextTaskPoint(selectedTaskPoints[index - 1], entry, context);
             }
+            if (!reached) {
+              // 原生“下一节”不可用或未响应时，再用目录自己的导航函数回退；
+              // 同样记录一次切换时间，避免连续触发课程页请求。
+              // 进入前先清一遍“任务点未完成”弹层，否则它会在 reload 后再次拦住跳转。
+              await drainBatchBlockingDialogs(800);
+              run.lastNavigationAt = Date.now();
+              reached = await activateBatchTaskPoint(entry, context);
+              if (reached) {
+                await waitForBatchTaskPointActive(entry, 4000);
+                // 目录导航后也可能弹层，再清一次。
+                await drainBatchBlockingDialogs(800);
+              }
+            }
+            if (!reached) throw new Error('无法通过课程原生导航进入该任务点');
+            appendBatchLog(`第 ${index + 1} 章：已发出章节切换，正在等待页面稳定。`);
+            if (!await batchPause(run, currentBatchProfile().navigationSettle)) break;
+            tasks = await resolveBatchTaskPointTasks(entry);
           }
-          if (!reached) throw new Error('无法通过课程原生导航进入该任务点');
-          appendBatchLog(`第 ${index + 1} 章：已发出章节切换，正在等待页面稳定。`);
-          if (!await batchPause(run, currentBatchProfile().navigationSettle)) break;
-          const tasks = await resolveBatchTaskPointTasks(entry);
-          if (!tasks.length) {
-            entry.state = 'failed'; entry.detail = '已跳转到任务点，但未发现章节测验任务'; run.failed++; run.noTasks = true;
+          if (run.stopped) break;
+          if (!tasks.length && run.silent) {
+            entry.state = entry.scanLimited ? 'scanned' : 'noQuiz';
+            entry.detail = entry.scanLimited ? '已读取的卡片中未发现测验' : '未发现章节测验，已跳过';
+            if (!entry.scanLimited) run.noQuizCount = (run.noQuizCount || 0) + 1;
+            appendBatchLog(entry.label + '：' + entry.detail + '。');
+            run.failStreak = 0;
+            updateBatchProgress(`第 ${index + 1} / ${selectedTaskPoints.length} 节未发现测验`,
+              entry.label + ' · ' + entry.detail, index + 1, selectedTaskPoints.length);
+          } else if (!tasks.length) {
+            entry.state = 'failed'; entry.detail = '未发现章节测验任务'; run.failed++; run.noTasks = true;
             recordBatchFailure(run, { chapterIndex: index, chapterLabel: entry.label, knowledgeId: entry.knowledgeId, reason: '未发现章节测验任务' });
             appendBatchLog(`第 ${index + 1} 章：未发现“章节测验”任务卡，已跳过。`, 'warn');
             updateBatchProgress(`第 ${index + 1} / ${selectedTaskPoints.length} 个任务点未发现测验`, `${entry.label} · 请确认该任务点确实包含章节测验`, index + 1, selectedTaskPoints.length);
           } else {
             const scanned = entry.nativeTaskScan || {};
             const skippedCards = Math.max(0, Number(scanned.cards || tasks.length) - tasks.length);
-            appendBatchLog(`第 ${index + 1} 章：识别 ${scanned.cards || tasks.length} 个原生任务卡，跳过 ${skippedCards} 个非测验任务，待提取 ${tasks.length} 个章节测验。`);
+            if (run.silent) appendBatchLog('第 ' + (index + 1) + ' 章：接口识别到 ' + tasks.length + ' 个测验。');
+            else appendBatchLog(`第 ${index + 1} 章：识别 ${scanned.cards || tasks.length} 个原生任务卡，跳过 ${skippedCards} 个非测验任务，待提取 ${tasks.length} 个章节测验。`);
             for (let taskIndex = 0; taskIndex < tasks.length; taskIndex++) {
               if (run.stopped) break;
               const task = tasks[taskIndex];
               if (task.state === 'done') continue;
               run.activeTask = task;
               run.activeFrame = null;
-              window.__xxt_ignore_iframe_signature = '';
+              if (!run.silent) window.__xxt_ignore_iframe_signature = '';
               task.state = 'current';
               appendBatchLog(`第 ${index + 1} 章 · 本章第 ${taskIndex + 1} / ${tasks.length} 个测验：打开“${task.nativeTaskLabel || '章节测验'}”。`);
               entry.detail = `本章第 ${taskIndex + 1} / ${tasks.length} 个章节测验；总计已完成 ${run.completed} 个测验、${batchQuestionCount(run)} 题`;
@@ -17222,23 +17931,32 @@ Typr["U"] = {
               );
               renderBatchEntries();
               let source = emptyExtractResult();
-              const previousSignature = currentBatchQuestionSignature();
-              const previousMessageAt = window.__xxt_last_iframe_message_at || 0;
-              window.__xxt_iframe_data = null;
-              window.__xxt_iframe_context = null;
-              await navigateBatchVisibleTask(run, task);
-              if (!await batchPause(run, currentBatchProfile().taskSwitch)) break;
-              source = await waitForBatchVisibleQuestions(run, previousSignature, previousMessageAt);
+              let failureReason = '';
+              if (run.silent) {
+                try { source = await silentWork(run, context, entry, task); }
+                catch (error) {
+                  if (run.stopped || BATCH_RISK_PATTERN.test(error.message)) throw error;
+                  failureReason = error.message;
+                }
+              } else {
+                const previousSignature = currentBatchQuestionSignature();
+                const previousMessageAt = window.__xxt_last_iframe_message_at || 0;
+                window.__xxt_iframe_data = null;
+                window.__xxt_iframe_context = null;
+                await navigateBatchVisibleTask(run, task);
+                if (!await batchPause(run, currentBatchProfile().taskSwitch)) break;
+                source = await waitForBatchVisibleQuestions(run, previousSignature, previousMessageAt);
+              }
               if (run.stopped) break;
               if (!hasQuestions(source)) {
                 run.failed++;
                 task.state = 'failed';
-                entry.detail = '章节测验任务卡已打开，但等待题目超时，已跳过';
+                entry.detail = failureReason || '章节测验任务卡已打开，但等待题目超时，已跳过';
                 recordBatchFailure(run, {
                   chapterIndex: index, chapterLabel: entry.label, knowledgeId: entry.knowledgeId,
-                  taskIndex, taskLabel: task.nativeTaskLabel || task.label || '', reason: '等待题目超时'
+                  taskIndex, taskLabel: task.nativeTaskLabel || task.label || '', reason: failureReason || '等待题目超时'
                 });
-                appendBatchLog(`第 ${index + 1} 章 · 本章第 ${taskIndex + 1} 个测验：题目加载超时，已跳过。`, 'warn');
+                appendBatchLog(`第 ${index + 1} 章 · 本章第 ${taskIndex + 1} 个测验：${entry.detail}。`, 'warn');
               } else {
                 const chapterTotal = mergeBatchChapterResult(run, source, task);
                 run.completed++;
@@ -17252,7 +17970,7 @@ Typr["U"] = {
                 );
               }
               renderBatchEntries();
-              if (!run.stopped && taskIndex < tasks.length - 1) {
+              if (!run.silent && !run.stopped && taskIndex < tasks.length - 1) {
                 if (!await batchPause(run, currentBatchProfile().taskCooldown)) break;
               }
             }
@@ -17261,19 +17979,39 @@ Typr["U"] = {
               entry.detail = `已暂停：继续后从本章未完成的章节测验继续（当前已完成 ${run.completed} 个测验、${batchQuestionCount(run)} 题）`;
               appendBatchLog(`第 ${index + 1} 章：已安全暂停，继续后会从本章未完成的测验继续。`, 'warn');
             } else {
-              entry.state = 'done';
+              entry.state = run.silent && tasks.some(item => item.state === 'failed') ? 'failed' : 'done';
               run.taskPointsCompleted++;
               run.nextIndex = index + 1;
               run.failStreak = 0;   // 成功即重置退避
-              appendBatchLog(`第 ${index + 1} 章：该章章节测验处理完成。`);
+              if (entry.state === 'failed') appendBatchLog('第 ' + (index + 1) + ' 章：有测验未能提取，请查看失败清单。', 'warn');
+              else appendBatchLog(`第 ${index + 1} 章：该章章节测验处理完成。`);
             }
           }
         } catch (error) {
           const reason = error && error.message ? error.message : String(error || '');
-          entry.state = 'failed'; entry.detail = `任务点提取失败：${reason}`; run.failed++;
-          run.nextIndex = index + 1;
+          if (run.stopped) {
+            entry.state = 'pending';
+            entry.detail = '已暂停，继续后将重新读取本章未完成的测验';
+            break;
+          }
+          if (run.silent && /登录已失效/.test(reason)) {
+            entry.state = 'pending';
+            entry.detail = run.pauseReason = reason;
+            run.stopped = true;
+            appendBatchLog(reason + '。已暂停，登录后可继续提取。', 'warn');
+            break;
+          }
+          const interrupted = run.silent && BATCH_RISK_PATTERN.test(reason);
+          if (interrupted) {
+            entry.state = 'pending';
+            entry.detail = reason;
+            run.pauseReason = reason;
+          } else {
+            entry.state = 'failed'; entry.detail = `任务点提取失败：${reason}`; run.failed++;
+            run.nextIndex = index + 1;
+            recordBatchFailure(run, { chapterIndex: index, chapterLabel: entry.label, knowledgeId: entry.knowledgeId, reason: reason || '未知异常' });
+          }
           run.failStreak = (run.failStreak || 0) + 1;
-          recordBatchFailure(run, { chapterIndex: index, chapterLabel: entry.label, knowledgeId: entry.knowledgeId, reason: reason || '未知异常' });
 
           // 风控信号：这类错误继续跑只会加重问题，直接暂停并提示用户。
           // 暂停时自动降一档并给「继续」按钮 60 秒冷却 —— 旧实现只提示
@@ -17288,6 +18026,7 @@ Typr["U"] = {
             const slower = nextSlowerBatchPacing(previousPacing);
             if (slower) {
               currentSettings.batchPacing = slower;
+              updatePacingUI();
               saveSettings(currentSettings);
             }
             // 降档（fast → normal → safe）保留：风控命中后降档仍合理。
@@ -17328,7 +18067,7 @@ Typr["U"] = {
           run.chapterMsAvg = batchUpdateEma(run.chapterMsAvg, chapterMs);
           run.chapterMsSamples = Math.max(0, Number(run.chapterMsSamples) || 0) + 1;
         }
-        if (!run.stopped && index < selectedTaskPoints.length - 1) {
+        if (!run.silent && !run.stopped && index < selectedTaskPoints.length - 1) {
           if (!await batchPause(run, currentBatchProfile().chapterCooldown)) break;
         }
       }
@@ -17342,25 +18081,34 @@ Typr["U"] = {
       batchStopButton.classList.add('xxt-hidden');
       els.btnBatchExtract.disabled = false;
       els.btnExtract.disabled = false;
-      const data = createExtractedDataFromResults(run.results, run.typeOrder, `整门课章节测验（${run.completed}个测验）`);
+      const resultTitle = run.title ? run.title.slice(0, 55) + '－章节测验' : '章节测验';
+      const data = createExtractedDataFromResults(run.results, run.typeOrder, resultTitle);
       if (data.total > 0) {
         extractedData = data;
         resetExportQuestionSelection();
         renderStats(els); updateFilename(els, { force: true }); els.result.classList.remove('xxt-hidden'); syncExtractionOptionState(extractedData);
       }
+      if (run.silent && !run.stopped) {
+        const limitedCount = selectedTaskPoints.filter(entry => entry.scanLimited).length;
+        if (limitedCount) appendBatchLog(`本次有 ${limitedCount} 节读满 ${silentCardLimit} 张卡片。扫描在此处停止。`);
+      }
+      const counts = [
+        run.noQuizCount && `${run.noQuizCount} 节无测验`,
+        run.failed && `${run.failed} 处失败`
+      ].filter(Boolean).map(text => '，' + text).join('');
       const summary = run.stopped
-        ? `已停止：完成 ${run.completed} 个任务，累计 ${data.total} 题`
+        ? `已停止：完成 ${run.completed} 个章节测验，累计 ${data.total} 题`
         : run.noTasks && run.completed === 0
           ? '所选任务点中未发现可提取的章节测验任务'
-        : `批量提取完成：${run.completed} 个任务，累计 ${data.total} 题${run.failed ? `，跳过 ${run.failed} 个任务` : ''}`;
+        : `批量提取完成：${run.completed} 个章节测验，累计 ${data.total} 题${counts}`;
       if (run.stopped) batchPausedRun = run;
       appendBatchLog(run.stopped
         ? `批量提取已暂停：已完成 ${run.completed} 个章节测验，累计 ${data.total} 题；可继续或重新开始。`
-        : `批量提取结束：已完成 ${run.completed} 个章节测验，累计 ${data.total} 题${run.failed ? `，跳过 ${run.failed} 个任务。` : '。'}`,
+        : `批量提取结束：已完成 ${run.completed} 个章节测验，累计 ${data.total} 题${counts}。`,
       run.stopped || run.failed ? 'warn' : '');
       const finalDetail = run.stopped
-        ? `已保留已提取的 ${data.total} 题。点击“继续提取”从「${describeBatchResumePoint(run) || `第 ${Math.min(run.nextIndex + 1, selectedTaskPoints.length)} / ${selectedTaskPoints.length} 章`}」继续，或点击“重新开始”。`
-        : `已按原生任务卡和页面底部“下一节”可见跳转；${run.skipped ? `去重 ${run.skipped} 题。` : '没有重复题目。'}`;
+        ? (run.pauseReason ? run.pauseReason + '。' : '') + `已保留已提取的 ${data.total} 题。点击“继续提取”从「${describeBatchResumePoint(run) || `第 ${Math.min(run.nextIndex + 1, selectedTaskPoints.length)} / ${selectedTaskPoints.length} 章`}」继续，或点击“重新开始”。`
+        : (run.silent ? '接口静默读取结束，未切换页面。' : '已按原生任务卡和页面底部“下一节”可见跳转；') + `${run.skipped ? `去重 ${run.skipped} 题。` : '没有重复题目。'}`;
       updateBatchProgress(summary, finalDetail, run.stopped ? Math.min(run.nextIndex, selectedTaskPoints.length) : selectedTaskPoints.length, selectedTaskPoints.length);
       batchNote.textContent = summary + (run.skipped ? `；已自动去重 ${run.skipped} 题。` : '。');
       showStatus(els, summary, run.failed || run.stopped || (run.noTasks && run.completed === 0) ? 'warn' : 'ok');
@@ -17371,7 +18119,7 @@ Typr["U"] = {
       if (!run.stopped) notifyBatchFinished(run, data.total);
       // 失败清单：失败章节不再“静默跳过”，跑完时明确告诉用户错在哪。
       // 暂停时不弹（用户还要继续，弹窗会打断），清单已落盘，继续跑完再展示。
-      if (!run.stopped && Array.isArray(run.failedList) && run.failedList.length) showBatchFailedListDialog(run);
+      if (!run.stopped && run.failedList?.length) showBatchFailedListDialog(run);
     }
 
     // 失败清单弹窗：列出失败章节 + 一键重试 + 导出 CSV。
@@ -17386,22 +18134,22 @@ Typr["U"] = {
           wrap.style.cssText = 'display:grid;gap:12px;';
           wrap.innerHTML = `
             <div class="xxt-dialog-hint" style="font-size:12px;line-height:1.6;">
-              已成功提取的题目不受影响。失败原因多为网络波动、目录未展开或该任务点确实没有章节测验。
+              已成功提取的题目不受影响。重试只处理失败章节。
+              ${run.silent ? '也可切换到页面跳转，核对已勾选的异常小节后再开始提取。新题会合并到当前结果。' : ''}
             </div>
-            <div class="xxt-dialog-section" style="max-height:42vh;overflow:auto;display:grid;gap:8px;">
+            <div class="xxt-dialog-section xxt-batch-issues">
               ${list.slice(0, 60).map((item, i) => `
-                <div class="xxt-dialog-opt" style="cursor:default;">
-                  <span>
-                    <span class="xxt-dialog-opt-title">${i + 1}. 第 ${Number(item.chapterIndex) + 1} 章${item.taskIndex == null ? '' : ` · 本章第 ${Number(item.taskIndex) + 1} 个测验`}</span>
-                    <span class="xxt-dialog-opt-hint">${xxtEscapeHtml(item.chapterLabel || '（无章节名）')}${item.taskLabel ? ` · ${xxtEscapeHtml(item.taskLabel)}` : ''}　原因：${xxtEscapeHtml(item.reason || '未知')}</span>
-                  </span>
+                <div class="xxt-dialog-opt">
+                  <span class="xxt-dialog-opt-title">${i + 1}. 失败 · 第 ${Number(item.chapterIndex) + 1} 章${item.taskIndex == null ? '' : ` · 本章第 ${Number(item.taskIndex) + 1} 个测验`}</span>
+                  <span class="xxt-dialog-opt-hint">${xxtEscapeHtml(item.chapterLabel || '（无章节名）')}${item.taskLabel ? ` · ${xxtEscapeHtml(item.taskLabel)}` : ''}　原因：${xxtEscapeHtml(item.reason || '未知')}</span>
                 </div>`).join('')}
             </div>
             ${list.length > 60 ? `<div class="xxt-dialog-hint" style="font-size:11px;">仅显示前 60 条，共 ${list.length} 条；导出 CSV 可看全部。</div>` : ''}
-            <div class="xxt-dialog-actions">
+            <div class="xxt-dialog-actions" style="flex-wrap:wrap">
               <button type="button" class="xxt-dialog-btn" data-fail-close>关闭</button>
               <button type="button" class="xxt-dialog-btn is-accent" data-fail-csv>导出清单 CSV</button>
-              <button type="button" class="xxt-dialog-btn is-primary" data-fail-retry>重试失败的 ${chapterCount} 章</button>
+              ${run.silent ? '<button type="button" class="xxt-dialog-btn is-accent" data-fail-page>切换到页面跳转</button>' : ''}
+              ${chapterCount ? `<button type="button" class="xxt-dialog-btn is-primary" data-fail-retry>重试失败的 ${chapterCount} 章</button>` : ''}
             </div>`;
           body.appendChild(wrap);
           wrap.querySelector('[data-fail-close]').addEventListener('click', close);
@@ -17411,12 +18159,16 @@ Typr["U"] = {
                 new Blob([buildBatchFailedListCsv(list)], { type: 'text/csv;charset=utf-8' }),
                 '批量提取失败清单.csv'
               );
-              showStatus(els, `已导出失败清单（${list.length} 条）`, 'ok');
+              showStatus(els, `已导出清单（${list.length} 条）`, 'ok');
             } catch (error) {
-              showStatus(els, `导出失败清单失败：${error && error.message ? error.message : error}`, 'err');
+              showStatus(els, `清单导出失败：${error && error.message ? error.message : error}`, 'err');
             }
           });
-          wrap.querySelector('[data-fail-retry]').addEventListener('click', () => {
+          wrap.querySelector('[data-fail-page]')?.addEventListener('click', () => {
+            close();
+            offerPageSupplement(run);
+          });
+          wrap.querySelector('[data-fail-retry]')?.addEventListener('click', () => {
             close();
             retryBatchFailedChapters(run);
           });
@@ -17435,6 +18187,11 @@ Typr["U"] = {
         return;
       }
       retryEntries.forEach(entry => {
+        if (run.silent) {
+          entry.state = 'pending';
+          entry.detail = '';
+          return;
+        }
         entry.state = 'pending';
         entry.detail = '';
         entry.tasks = null;
@@ -17453,13 +18210,22 @@ Typr["U"] = {
       startBatchExtraction({ resume: true });
     }
 
+    pageFallback.addEventListener('click', () => {
+      batchMode.value = 'page';
+      refreshBatchScan();
+    });
+    batchMode.addEventListener('change', refreshBatchScan);
     els.btnBatchExtract.addEventListener('click', () => {
+      pageFallback.classList.add('xxt-hidden');
       if (batchPausedRun) {
+        batchMode.value = batchPausedRun.silent ? 'silent' : 'page';
         batchNote.textContent = `已暂停：完成 ${batchPausedRun.completed} 个测验，累计 ${batchQuestionCount(batchPausedRun)} 题。可继续提取，或重新扫描后重新开始。`;
       } else if (!offerBatchProgressRecovery()) {
-        // 没有内存中的暂停态、也没有存档时，才重新扫描目录。
+        // 新批次默认静默。暂停和存档沿用原方式。
+        batchMode.value = 'silent';
         refreshBatchScan();
       }
+      if (batchPausedRun) renderBatchEntries();
       batchModal.classList.add('open');
     });
     // “重新扫描目录”意味着放弃旧进度，需要同时清掉存档，否则会反复提示恢复。
@@ -17488,17 +18254,22 @@ Typr["U"] = {
     });
     batchStartButton.addEventListener('click', () => startBatchExtraction({ resume: !!batchPausedRun }));
     batchStopButton.addEventListener('click', stopBatchExtraction);
+    function closeBatchModal() {
+      cancelBatchScan();
+      pageSupplement = null;
+      batchModal.classList.remove('open');
+    }
     batchModal.querySelector('#xxt-batch-close').addEventListener('click', () => {
       if (batchExtractionRun && batchExtractionRun.running) stopBatchExtraction();
-      else batchModal.classList.remove('open');
+      else closeBatchModal();
     });
     batchModal.addEventListener('click', event => {
-      if (event.target === batchModal && !(batchExtractionRun && batchExtractionRun.running)) batchModal.classList.remove('open');
+      if (event.target === batchModal && !(batchExtractionRun && batchExtractionRun.running)) closeBatchModal();
     });
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !batchModal.classList.contains('open')) return;
       if (batchExtractionRun && batchExtractionRun.running) stopBatchExtraction();
-      else batchModal.classList.remove('open');
+      else closeBatchModal();
     }, { signal: uiEventController.signal });
     els.batchLive.querySelector('[data-batch-live-stop]').addEventListener('click', stopBatchExtraction);
     els.batchLive.querySelector('[data-batch-live-resume]').addEventListener('click', () => startBatchExtraction({ resume: true }));
@@ -17773,7 +18544,7 @@ Typr["U"] = {
           };
           await generatePdf(activeResults, data.typeOrder, data.title, withAnswers, false, `${baseFilename}.pdf`, withExplanation, pdfProgress);
           const pdfFailed = window.__xxt_failed_image_count || 0;
-          addToHistory(data, 'pdf', withAnswers, false, doShuffle, false, '');
+          addToHistory(data, 'pdf', withAnswers, false, doShuffle, false, '', { withExplanation });
           showStatus(els, '题库 PDF 已下载' + (pdfFailed ? `（${pdfFailed} 张图片加载失败）` : ''), pdfFailed ? 'warn' : 'ok');
           return;
         }
@@ -17801,7 +18572,7 @@ Typr["U"] = {
           if (!(blob instanceof Blob) || blob.size < 100) throw new Error('Word 文档生成结果无效，请重试');
           downloadQuestionBankFile(blob, `${baseFilename}.docx`);
           const failedImages = window.__xxt_failed_image_count || 0;
-          addToHistory(data, 'word', isBankImport || withAnswers, false, doShuffle, isBankImport, '');
+          addToHistory(data, 'word', isBankImport || withAnswers, false, doShuffle, isBankImport, '', { withExplanation });
           showStatus(els, '题库 Word 已下载（' + data.total + ' 题，.docx）' + (failedImages ? '；' + failedImages + ' 张图片加载失败' : ''), failedImages ? 'warn' : 'ok');
           return;
         }
@@ -17814,7 +18585,7 @@ Typr["U"] = {
           new Blob([text], { type: isMarkdown ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8' }),
           `${baseFilename}.${isMarkdown ? 'md' : 'txt'}`
         );
-        addToHistory(data, format, withAnswers, false, doShuffle, false, text);
+        addToHistory(data, format, withAnswers, false, doShuffle, false, text, { withExplanation });
         showStatus(els, `题库 ${isMarkdown ? 'MD' : 'TXT'} 已下载`, 'ok');
       } catch (error) {
         showStatus(els, `题库导出失败：${error && error.message ? error.message : error}`, 'err');
@@ -19847,7 +20618,7 @@ Typr["U"] = {
             select.type = 'checkbox';
             select.className = 'xxt-editor-select';
             select.title = '勾选后才会用于导出、复制和存入题库';
-            select.checked = isEditorQuestionSelected(qtype, q);
+            select.checked = isEditorQuestionSelected(qtype, qIndex);
             // 用 class 控制勾选外观（见 CSS 中 .xxt-check-on），
             // 避免在 JS 里拼内联 SVG 转义。
             if (select.checked) select.classList.add('xxt-check-on');
@@ -20163,29 +20934,33 @@ Typr["U"] = {
           const explanation = String(explanationInput.value || '').trim();
           if (explanation) q.explanation = explanation.substring(0, 2000);
           else delete q.explanation;
-          if (explanation && card.dataset.aiExplanationConfidence) {
+          if (explanation && explanation === card.dataset.aiExplanation) {
             q.explanationSource = 'ai';
             q.explanationUpdatedAt = new Date().toISOString();
             const confidence = Number(card.dataset.aiExplanationConfidence);
             if (Number.isFinite(confidence)) q.explanationConfidence = confidence;
+          } else if (explanation !== String(source.explanation || '').trim()) {
+            delete q.explanationSource;
+            delete q.explanationUpdatedAt;
+            delete q.explanationConfidence;
           }
         }
-        // 若该题在本轮被 AI 处理过，把置信度与解析一并落盘，供题库区标记与复核。
-        if (card.dataset.aiExplanation) {
-          q.explanation = String(card.dataset.aiExplanation).trim().substring(0, 2000);
+        if (q.correctAnswer && q.correctAnswer === card.dataset.aiAnswer) {
           q.answerSource = 'ai';
           q.aiUpdatedAt = new Date().toISOString();
-        }
-        if (card.dataset.aiConfidence) {
           const confidence = Number(card.dataset.aiConfidence);
           if (Number.isFinite(confidence)) q.aiConfidence = confidence;
+        } else if (q.correctAnswer !== richTextOnly(oldAnswer)) {
+          delete q.answerSource;
+          delete q.aiUpdatedAt;
+          delete q.aiConfidence;
         }
         if (QUESTION_BANK_SLOTS.includes(qtype)) {
           nextResults[qtype].push(q);
           const select = card.querySelector('.xxt-editor-select');
           if (editorSession.kind === 'extracted' && select && select.checked) {
             selectedCardCount++;
-            nextSelectedKeys.add(exportQuestionKey(qtype, q));
+            nextSelectedKeys.add(exportQuestionKey(qtype, nextResults[qtype].length - 1));
           }
         }
       });
@@ -20231,12 +21006,19 @@ Typr["U"] = {
         } catch (error) { showStatus(els, `题库存储失败：${error.message}`, 'err'); return; }
         editorModal.classList.remove('open'); editorDraft = null; editorSession = { kind: 'extracted' }; return;
       }
-      editorDraft = nextResults;
-      extractedData.results = editorDraft;
-      extractedData.typeOrder = nextTypeOrder;
-      if (editorSession.kind === 'extracted') {
-        selectedExportQuestionKeys = selectedCardCount === savedCount ? null : nextSelectedKeys;
+      if (editorSession.original !== extractedData) {
+        showStatus(els, '提取结果已切换，请重新打开编辑器', 'warn');
+        return;
       }
+      // 只替换打开编辑器时可见的分区，用户删除整个分区时也保留其他题型。
+      const filter = editorSession.filter;
+      extractedData.results = filter
+        ? { ...extractedData.results, [filter]: nextResults[filter] }
+        : nextResults;
+      extractedData.typeOrder = [...new Set([...extractedData.typeOrder, ...nextTypeOrder])]
+        .filter(type => extractedData.results[type]?.length);
+      if (filter && !nextResults[filter].length) activeTypeFilter = null;
+      selectedExportQuestionKeys = selectedCardCount === savedCount ? null : nextSelectedKeys;
       refreshExtractedOutputCache(extractedData);
       renderStats(els);
       updateExportSelectionSummary();
@@ -20268,7 +21050,9 @@ Typr["U"] = {
       try {
         // 面板上选中了某个题型时，编辑器只列该题型。
         const filtered = filterDataByType(extractedData);
-        renderEditor(filtered || extractedData);
+        renderEditor(filtered || extractedData, {
+          kind: 'extracted', original: extractedData, filter: filtered ? activeTypeFilter : null
+        });
       } catch (error) {
         editorList.textContent = '题目编辑器加载失败，请重新提取后重试。';
         console.error('[学习通题目导出] 编辑器加载失败', error);
@@ -20595,16 +21379,10 @@ Typr["U"] = {
         extractedData = {
           total, title, typeOrder, results, wrongCount, hasMyAnswer, hasCorrectAnswer,
           breakdown: Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.length])),
-          text: formatOutput(results, typeOrder),
-          textWithAnswers: formatOutputWithAnswers(results, typeOrder),
-          textWrong: formatWrongQuestionsTXT(results, typeOrder),
-          textMD: formatOutputMD(results, typeOrder),
-          textWithAnswersMD: formatOutputWithAnswersMD(results, typeOrder),
-          textWrongMD: formatWrongQuestionsMD(results, typeOrder),
         };
-        // 不信任页面分支返回的布尔标记：统一从已提取到的每道题答案重新计算。
-        // 这样即使阅卷页把“正确答案”和值拆进相邻节点，开关也不会被误锁住。
+        // 先计算判题状态，再生成各格式缓存，避免错题统计与下载正文不一致。
         recalculateExtractedMeta(extractedData);
+        cacheFormattedOutputs(extractedData);
         resetExportQuestionSelection();
 
         // 错题本快照（批次 E8）：必须在入库前拍 —— 题库的 normalizeBankQuestion
@@ -20628,7 +21406,7 @@ Typr["U"] = {
           + (extractedData.wrongCount > 0 ? `，含 ${extractedData.wrongCount} 道错题` : '')
           + (wrongBookAdded > 0 ? `；已新增 ${wrongBookAdded} 道到错题本` : ''), 'ok');
         // 提取成功也入历史（批次 E4）。只记手动提取：自动提取每次翻页都触发，
-        // 会把历史刷成「翻页流水账」，且 saveSettings 配额失败时会整库清空历史。
+        // 会把历史刷成「翻页流水账」。
         // 已有「导出过」的同标题记录时不重复加（kind 已经是 export）。
         if (!auto) {
           try {
@@ -20675,7 +21453,7 @@ Typr["U"] = {
         title: `导出 ${exportData.total || getSelectedQuestionCount()} 道题`,
         defaultValue: getFormat(els) || 'word',
         withAnswers: !!(els.chkAnswers && els.chkAnswers.checked),
-        withExplanation: !!cfg.withExplanation,
+        withExplanation: !!els.chkExplanation?.checked,
         withWrong: !!(els.chkWrong && els.chkWrong.checked),
         shuffle: !!(els.chkShuffle && els.chkShuffle.checked),
         bankImport: !!(els.chkBankImport && els.chkBankImport.checked),
@@ -20756,6 +21534,25 @@ Typr["U"] = {
                 .filter(Boolean)
             ])
           );
+          // 只裁剪清洗后的副本。题库区的全库备份保持原样。
+          for (const question of Object.values(cleanedResults).flat()) {
+            for (const unit of [question, ...(question.subQuestions || [])]) {
+              if (!withAnswers) {
+                unit.correctAnswer = '';
+                unit.correctAnswerContent = [];
+                delete unit.aiReview;
+                delete unit.answerSource;
+                delete unit.aiConfidence;
+                delete unit.aiUpdatedAt;
+              }
+              if (!withExplanation) {
+                unit.explanation = '';
+                delete unit.explanationSource;
+                delete unit.explanationConfidence;
+                delete unit.explanationUpdatedAt;
+              }
+            }
+          }
           const cleanedTypeOrder = (exportData.typeOrder || [])
             .filter(type => Array.isArray(cleanedResults[type]) && cleanedResults[type].length);
           const payload = {
@@ -20801,7 +21598,7 @@ Typr["U"] = {
             paintExportProgress);
           const failedImg = window.__xxt_failed_image_count || 0;
           showStatus(els, failedImg > 0 ? `PDF 已下载（${failedImg} 张图片加载失败）` : 'PDF 已下载', failedImg > 0 ? 'warn' : 'ok');
-          addToHistory(exportData, 'pdf', !!(els.chkAnswers && els.chkAnswers.checked), withWrong, doShuffle, isBankImport, '');
+          addToHistory(exportData, 'pdf', !!(els.chkAnswers && els.chkAnswers.checked), withWrong, doShuffle, isBankImport, '', { withExplanation });
         } catch (err) {
           showStatus(els, 'PDF 导出失败: ' + err.message, 'err');
         }
@@ -20837,7 +21634,7 @@ Typr["U"] = {
           const failedImg = window.__xxt_failed_image_count || 0;
           const warnMsg = failedImg > 0 ? `（${failedImg} 张图片加载失败）` : '';
           showStatus(els, (isBankImport ? '题库导入格式已下载（.docx）' : 'Word 试卷（.docx）' + (els.chkAnswers.checked ? '（含答案）' : '') + (withWrong ? '（含错题）' : '') + '已下载') + warnMsg, failedImg > 0 ? 'warn' : 'ok');
-          addToHistory(exportData, 'word', isBankImport || els.chkAnswers.checked, withWrong, doShuffle, isBankImport, '');
+          addToHistory(exportData, 'word', isBankImport || els.chkAnswers.checked, withWrong, doShuffle, isBankImport, '', { withExplanation });
         } catch (err) {
           showStatus(els, 'Word 导出失败: ' + err.message, 'err');
         }
@@ -20859,7 +21656,7 @@ Typr["U"] = {
       a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
-      addToHistory(exportData, fmt, els.chkAnswers.checked, els.chkWrong && els.chkWrong.checked, els.chkShuffle && els.chkShuffle.checked, false, text);
+      addToHistory(exportData, fmt, els.chkAnswers.checked, els.chkWrong && els.chkWrong.checked, els.chkShuffle && els.chkShuffle.checked, false, text, { withExplanation });
     }
 
     els.btnPreview.addEventListener('click', () => openExportPreview(els));
@@ -20964,11 +21761,7 @@ Typr["U"] = {
     const current = pages[page];
     let html = '';
     if (format === 'txt' || format === 'md') {
-      const text = getOutputText(els, data);
-      const lines = text.split(/\r?\n/);
-      const chunkSize = 90;
-      const start = page * chunkSize;
-      html = `<pre class="xxt-preview-code">${previewEscapeHtml(lines.slice(start, start + chunkSize).join('\n'))}</pre>`;
+      html = `<pre class="xxt-preview-code">${previewEscapeHtml(current)}</pre>`;
     } else {
       const labels = { '单选': '单选题', '多选': '多选题', '填空': '填空题', '判断': '判断题', '简答': '简答题', [QUESTION_BANK_UNSURE]: '待归类题' };
       html = `<div class="xxt-preview-document">${page === 0 ? `<h1>${previewEscapeHtml(data.title || '学习通题目')}</h1>` : ''}`;
@@ -20982,10 +21775,12 @@ Typr["U"] = {
             html += `<div class="xxt-preview-substem">${previewEscapeHtml(compositeSubLabel(q, si))} ${previewRichHtml(questionContent(sub))}</div>`;
             (sub.options || []).forEach(opt => { html += `<div class="xxt-preview-option">${previewEscapeHtml(opt.letter || '')}. ${previewRichHtml(optionContent(opt))}</div>`; });
             if (withAnswers) html += `<div class="xxt-preview-answer"><b>答案：</b>${previewRichHtml(answerContent(sub)) || unavailableCorrectAnswerText(sub)}</div>`;
+            if (els.chkExplanation?.checked && sub.explanation) html += `<div>解析：${previewEscapeHtml(sub.explanation)}</div>`;
           });
         } else {
           (q.options || []).forEach(opt => { html += `<div class="xxt-preview-option">${previewEscapeHtml(opt.letter || '')}. ${previewRichHtml(optionContent(opt))}</div>`; });
           if (withAnswers) html += `<div class="xxt-preview-answer"><b>答案：</b>${previewRichHtml(answerContent(q)) || unavailableCorrectAnswerText(q)}</div>`;
+          if (els.chkExplanation?.checked && q.explanation) html += `<div>解析：${previewEscapeHtml(q.explanation)}</div>`;
         }
         html += '</div>';
       });
@@ -20994,7 +21789,14 @@ Typr["U"] = {
         (data.typeOrder || []).forEach(type => (data.results[type] || []).forEach(q => { if (q.isWrong) wrong.push(q); }));
         if (wrong.length) {
           html += '<div class="xxt-preview-wrong-block"><h2>错题汇总</h2>';
-          wrong.forEach(q => { html += `<div class="xxt-preview-wrong-item">${previewRichHtml(questionContent(q))}<br>我的答案：${previewEscapeHtml(q.myAnswer || '无')}<br>正确答案：${previewRichHtml(answerContent(q)) || unavailableCorrectAnswerText(q)}</div>`; });
+          wrong.forEach(q => {
+            html += `<div class="xxt-preview-wrong-item">${previewRichHtml(questionContent(q))}`;
+            for (const { unit, label } of wrongAnswerRows(q)) {
+              if (label) html += `<br>${previewEscapeHtml(label)} ${previewRichHtml(questionContent(unit))}`;
+              html += `<br>我的答案：${previewEscapeHtml(unit.myAnswer || '无')}<br>正确答案：${previewRichHtml(answerContent(unit)) || unavailableCorrectAnswerText(unit)}`;
+            }
+            html += '</div>';
+          });
           html += '</div>';
         }
       }
@@ -21008,12 +21810,14 @@ Typr["U"] = {
     const data = getSelectedExtractedData();
     if (!data || !hasQuestions(data)) { showStatus(els, '当前没有勾选题目，请先选择至少 1 道题', 'warn'); return; }
     const format = getFormat(els);
-    const activeResults = (els.chkShuffle && els.chkShuffle.checked && !(els.chkBankImport && els.chkBankImport.checked))
+    const isText = format === 'txt' || format === 'md';
+    const activeResults = !isText && els.chkShuffle?.checked && !els.chkBankImport?.checked
       ? shuffleQuestions(data.results, data.typeOrder) : data.results;
     const pages = [];
-    if (format === 'txt' || format === 'md') {
-      const lineCount = Math.max(1, getOutputText(els, data).split(/\r?\n/).length);
-      for (let i = 0; i < lineCount; i += 90) pages.push([]);
+    if (isText) {
+      // 只在打开时生成一次全文，切页和回退都复用同一份乱序结果。
+      const lines = getOutputText(els, data).split(/\r?\n/);
+      for (let i = 0; i < lines.length; i += 90) pages.push(lines.slice(i, i + 90).join('\n'));
     } else {
       let number = 0; let page = [];
       (data.typeOrder || []).forEach(type => (activeResults[type] || []).forEach(question => {
@@ -21305,14 +22109,21 @@ Typr["U"] = {
             stem.className = 'wxt-wrong-book-stem';
             stem.textContent = richTextOnly(questionContent(q));
             card.appendChild(stem);
-            const mine = document.createElement('div');
-            mine.className = 'wxt-wrong-book-answer is-mine';
-            mine.textContent = `我的答案：${String(q.myAnswer || '').trim() || '（未作答）'}`;
-            card.appendChild(mine);
-            const right = document.createElement('div');
-            right.className = 'wxt-wrong-book-answer is-right';
-            right.textContent = `正确答案：${richTextOnly(answerContent(q)) || '（页面未给出）'}`;
-            card.appendChild(right);
+            for (const { unit, label } of wrongAnswerRows(q)) {
+              if (label) {
+                const sub = document.createElement('div');
+                sub.textContent = label + ' ' + richTextOnly(questionContent(unit));
+                card.appendChild(sub);
+              }
+              const mine = document.createElement('div');
+              mine.className = 'wxt-wrong-book-answer is-mine';
+              mine.textContent = `我的答案：${String(unit.myAnswer || '').trim() || '（未作答）'}`;
+              card.appendChild(mine);
+              const right = document.createElement('div');
+              right.className = 'wxt-wrong-book-answer is-right';
+              right.textContent = `正确答案：${richTextOnly(answerContent(unit)) || '（页面未给出）'}`;
+              card.appendChild(right);
+            }
             const actions = document.createElement('div');
             actions.className = 'wxt-wrong-book-actions';
             const remove = document.createElement('button');
@@ -21424,7 +22235,7 @@ Typr["U"] = {
       const message = {
         type: 'xxt-iframe-result',
         data: { ...result, title },
-        context: { href: window.location.href, title },
+        context: { href: window.location.href, title, workIdentity: batchWorkIdentity(document) },
         requestId,
         sentAt: Date.now(),
         relayContexts: []

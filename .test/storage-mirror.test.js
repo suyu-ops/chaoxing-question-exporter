@@ -57,8 +57,9 @@ const PROGRESS_KEY = 'xxt_batch_progress_v1';
 {
   const { api, gm, local } = makeEnv();
   api.writeQuestionBankValue('{"banks":[]}');
-  check('题库写进了 GM', gm.get(BANK_KEY), '{"banks":[]}');
-  check('题库同时写进了 localStorage 镜像', local.get(BANK_KEY), '{"banks":[]}');
+  check('题库写进了 GM', JSON.parse(gm.get(BANK_KEY)).banks, []);
+  check('保存的题库包含版本号', JSON.parse(gm.get(BANK_KEY)).storageRevision > 0, true);
+  check('题库同时写进了 localStorage 镜像', local.get(BANK_KEY), gm.get(BANK_KEY));
 }
 
 // ==================== 2. 题库：改名后从镜像恢复 ====================
@@ -69,8 +70,8 @@ const PROGRESS_KEY = 'xxt_batch_progress_v1';
   gm.clear();
   check('改名后 GM 读不到', gm.has(BANK_KEY), false);
   const value = api.readQuestionBankValue();
-  check('从 localStorage 镜像捞回题库', value, '{"banks":[{"name":"旧题库"}]}');
-  check('捞回后回写进新 GM 域', gm.get(BANK_KEY), '{"banks":[{"name":"旧题库"}]}');
+  check('从 localStorage 镜像捞回题库', JSON.parse(value).banks, [{ name: '旧题库' }]);
+  check('捞回后回写进新 GM 域', gm.get(BANK_KEY), value);
 }
 
 // ==================== 3. 题库：GM 有值时以 GM 为准并同步镜像 ====================

@@ -163,7 +163,7 @@ function makeRun(overrides = {}) {
   check('空串返回 null', M.loadBatchProgress(), null);
 }
 
-// ==================== 5. 大存档降级不丢全部 ====================
+// ==================== 5. 超限时保留上一个完整断点 ====================
 {
   M.clearBatchProgress();
   // 造一个超过 3MB 的题库
@@ -177,15 +177,19 @@ function makeRun(overrides = {}) {
   const rawBytes = Buffer.byteLength(JSON.stringify(bigRun), 'utf8');
   check('构造的题库确实超限（>3MB）', rawBytes > 3 * 1024 * 1024, true);
 
-  M.saveBatchProgress(bigRun);
+  const previous = makeRun({ nextIndex: 1 });
+  M.saveBatchProgress(previous);
+  const before = M.__store.get('xxt_batch_progress_v1');
+  check('不能通过删题保存超限断点', M.saveBatchProgress(bigRun), false);
+  check('原断点内容保持不变', M.__store.get('xxt_batch_progress_v1'), before);
   const saved = M.loadBatchProgress();
-  check('超限后仍能保存（降级）', !!saved, true);
-  if (saved) {
-    check('降级后仍保留题目', saved.total > 0, true);
-    check('降级后日志被清空', saved.logs.length, 0);
-    const savedBytes = Buffer.byteLength(M.__store.get('xxt_batch_progress_v1'), 'utf8');
-    check('降级后不超过上限', savedBytes <= 3 * 1024 * 1024, true);
-  }
+  check('按旧进度恢复，后续章节可重跑', saved.nextIndex, 1);
+  check('原断点完整保留', saved.results, previous.results);
+
+  const longLog = makeRun({ logs: [{ message: 'x'.repeat(3 * 1024 * 1024) }] });
+  check('仅日志超限时仍可存档', M.saveBatchProgress(longLog), true);
+  check('仅丢弃日志', M.loadBatchProgress().logs, []);
+  check('日志超限仍保留全部题目', M.loadBatchProgress().results, longLog.results);
 }
 
 // ==================== 6. 源码接线 ====================
@@ -200,7 +204,7 @@ function makeRun(overrides = {}) {
   check('打开弹窗时尝试恢复', src.includes('offerBatchProgressRecovery'), true);
   check('重新扫描会清档', /clearBatchProgress\(\);\s*\n\s*batchPausedRun = null;\s*\n\s*refreshBatchScan\(\);/.test(src), true);
   check('恢复时对齐真实任务点', /scanChapterTestEntries\(\)/.test(src) && /byKnowledge/.test(src), true);
-  check('有恢复提示文案', src.includes('检测到上次未完成的整门课提取'), true);
+  check('有恢复提示文案', src.includes('检测到上次未完成的章节测验提取'), true);
   check('全新开始清旧档', /if \(!shouldResume\) clearBatchProgress\(\);/.test(src), true);
   // 章内断点：nextIndex 只在本章处理完时推进。
   check('章内暂停不推进 nextIndex', /if \(!run\.stopped\) run\.nextIndex = index \+ 1;\s*\n\s*scheduleBatchProgressSave\(run\);/.test(src), true);
@@ -212,7 +216,7 @@ function makeRun(overrides = {}) {
   check('存档不落 nativeTab', /nativeTabSignature: task\.nativeTabSignature \|\| ''/.test(src) && !/nativeTab: task\.nativeTab/.test(src), true);
   check('失败清单收集函数存在', /function recordBatchFailure\(/.test(src), true);
   check('未发现测验时记入失败清单', /reason: '未发现章节测验任务'/.test(src), true);
-  check('题目超时记入失败清单', /reason: '等待题目超时'/.test(src), true);
+  check('题目超时记入失败清单', /reason: failureReason \|\| '等待题目超时'/.test(src), true);
   check('异常记入失败清单', /reason: reason \|\| '未知异常'/.test(src), true);
   check('存档落盘 failedList', /failedList: Array\.isArray\(run\.failedList\)/.test(src), true);
   check('恢复时带回 failedList', /failedList: Array\.isArray\(saved\.failedList\)/.test(src), true);

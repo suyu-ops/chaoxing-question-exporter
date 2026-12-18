@@ -68,6 +68,8 @@ check('导入入口文案为“导入题库”', roundtripSrc.includes('>导入�
 check('JSON 备份带 schemaVersion', roundtripSrc.includes('schemaVersion: 1') && roundtripSrc.includes('exportedAt'), true);
 check('AI 面板存在', roundtripSrc.includes('xxt-bank-ai-actions'), true);
 check('一键获取模型存在', roundtripSrc.includes('data-ai-fetch-models'), true);
+check('AI 设置提供 API Key 获取入口', roundtripSrc.includes('https://sub.suyuwk.top') && roundtripSrc.includes('data-ai-channel-link'), true);
+check('第三方入口在新标签页打开并限制 opener', /data-ai-channel-link[\s\S]{0,220}target="_blank"[\s\S]{0,220}rel="noopener noreferrer"/.test(roundtripSrc), true);
 check('未完成任务点弹层处理已接入', roundtripSrc.includes('clickBatchBlockingDialogNext'), true);
 check('批量导航调用弹层清理', roundtripSrc.includes('drainBatchBlockingDialogs'), true);
 check('导出格式弹窗包含 JSON', roundtripSrc.includes("value: 'json'"), true);

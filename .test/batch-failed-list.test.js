@@ -150,8 +150,9 @@ const api = eval(code);
   check('重试只保留失败章节', /run\.selectedTaskPoints = retryEntries;/.test(src), true);
   check('重试清空失败清单', /run\.failedList = \[\];/.test(src), true);
   check('重试保留已完成题目', /已完成章节的题目已经在 run\.results 里/.test(src), true);
-  check('跑完才弹失败清单', /if \(!run\.stopped && Array\.isArray\(run\.failedList\) && run\.failedList\.length\) showBatchFailedListDialog\(run\);/.test(src), true);
-  check('三处失败点均收集', (src.match(/recordBatchFailure\(run, \{/g) || []).length, 3);
+  check('跑完且有真实失败才弹清单', src.includes('if (!run.stopped && run.failedList?.length) showBatchFailedListDialog(run);'), true);
+  check('仅三处真实失败进入重试清单', (src.match(/recordBatchFailure\(run, \{/g) || []).length, 3);
+  check('页面补提优先选择失败记录', src.includes('const targets = run.failedList?.length ? run.failedList : run.selectedTaskPoints;'), true);
 }
 
 console.log(failed ? `\n${failed} 项失败` : '\n全部通过');

@@ -1,6 +1,6 @@
 // 设置持久化回归测试。
 // 核心场景：localStorage 配额被历史记录撑满时，保存设置必须
-//   1) 不静默失败；2) 自动清理历史后重试成功；3) 真的读得回来。
+//   1) 不静默失败；2) 释放全文缓存后重试成功；3) 真的读得回来。
 // 这正是“AI 配置点了保存、重开又显示未配置”的根因。
 const fs = require('fs');
 const path = require('path');
@@ -85,7 +85,7 @@ function build(prelude) {
   check('正常配额：无错误', M.getError(), '');
 }
 
-// ===== 场景 2：配额被历史记录撑满 → 自动清理历史后保存成功 =====
+// ===== 场景 2：配额被历史记录撑满 → 释放全文缓存后保存成功 =====
 {
   // 配额设为「刚好装不下设置、但清掉历史后能装下」的临界值。
   const store = makeStorage(64 * 1024);
@@ -95,7 +95,9 @@ function build(prelude) {
   M.setToast((msg, tone) => toast.push([tone, msg]));
 
   // 精确把剩余空间压到 40 字节，确保设置写不进去（设置约 120+ 字节）。
-  store.setItem('xxt_history', 'x'.repeat(64 * 1024 - 'xxt_history'.length - 40));
+  const entry = { title: '保留记录', results: { 判断: [{ stem: '原题' }] }, outputText: '' };
+  const available = 64 * 1024 - Buffer.byteLength(JSON.stringify([entry])) - 40;
+  store.setItem('xxt_history', JSON.stringify([{ ...entry, outputText: 'x'.repeat(available) }]));
   check('剩余空间已不足以写入设置', 64 * 1024 - store.used < 100, true);
 
   const cur = M.get();
@@ -104,9 +106,9 @@ function build(prelude) {
     model: 'gpt-4o-mini', models: [], concurrency: 2, lastTestAt: '', lastTestOk: null
   };
   const ok = M.saveSettings(cur);
-  check('配额紧张：自动清理历史后保存成功', ok, true);
-  check('配额紧张：历史已被清理', store.getItem('xxt_history'), null);
-  check('配额紧张：给出清理提示', toast.some(t => /清理下载历史/.test(t[1])), true);
+  check('配额紧张：释放全文缓存后保存成功', ok, true);
+  check('配额紧张：历史题目仍在', JSON.parse(store.getItem('xxt_history')), [entry]);
+  check('配额紧张：给出缓存清理提示', toast.some(t => /释放历史全文缓存/.test(t[1])), true);
 
   const reloaded = M.loadSettings();
   check('配额紧张：AI 配置真的存住了', reloaded.ai.model, 'gpt-4o-mini');
