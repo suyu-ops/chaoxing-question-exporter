@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      2.1.8
+// @version      2.1.9
 // @run-at       document-start
 // @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -4262,11 +4262,15 @@ label.xxt-dialog-opt {
 #xxt-batch-modal .xxt-batch-note { padding:10px 12px; margin-bottom:11px; border-radius:11px; background:var(--xxt-grad-soft); color:var(--xxt-text-soft); font-size:12px; line-height:1.6; }
 #xxt-batch-mode { border:1px solid var(--xxt-border); border-radius:9px; padding:6px 9px; background:var(--xxt-surface-solid); color:var(--xxt-text); font-size:13px; }
 #xxt-batch-modal .xxt-batch-toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
-#xxt-batch-modal .xxt-batch-toolbar button, #xxt-batch-modal .xxt-batch-actions button {
+#xxt-batch-modal .xxt-batch-searchbar { display:flex; align-items:center; gap:8px; margin:0 0 8px; }
+#xxt-batch-modal .xxt-batch-searchbar input { flex:1 1 180px; min-width:0; border:1px solid var(--xxt-border); border-radius:9px; padding:8px 10px; background:var(--xxt-surface-solid); color:var(--xxt-text); font:inherit; font-size:12px; }
+#xxt-batch-modal .xxt-batch-searchbar input:focus { outline:2px solid rgba(124,92,240,.28); border-color:var(--xxt-accent); }
+#xxt-batch-modal .xxt-batch-search-meta { flex:0 0 auto; color:var(--xxt-text-soft); font-size:10.5px; }
+#xxt-batch-modal .xxt-batch-toolbar button, #xxt-batch-modal .xxt-batch-searchbar button, #xxt-batch-modal .xxt-batch-actions button {
   border:1px solid var(--xxt-accent); border-radius:9px; padding:8px 11px; background:#fff; color:var(--xxt-accent-strong); cursor:pointer; font:700 12px/1.35 inherit;
 }
-#xxt-batch-modal .xxt-batch-toolbar button:hover, #xxt-batch-modal .xxt-batch-actions button:hover { background:var(--xxt-grad); color:#fff; border-color:transparent; }
-#xxt-batch-modal .xxt-batch-toolbar button:disabled, #xxt-batch-modal .xxt-batch-actions button:disabled { cursor:not-allowed; opacity:.48; }
+#xxt-batch-modal .xxt-batch-toolbar button:hover, #xxt-batch-modal .xxt-batch-searchbar button:hover, #xxt-batch-modal .xxt-batch-actions button:hover { background:var(--xxt-grad); color:#fff; border-color:transparent; }
+#xxt-batch-modal .xxt-batch-toolbar button:disabled, #xxt-batch-modal .xxt-batch-searchbar button:disabled, #xxt-batch-modal .xxt-batch-actions button:disabled { cursor:not-allowed; opacity:.48; }
 #xxt-batch-modal .xxt-batch-list { overflow:auto; min-height:110px; max-height:46vh; padding:2px 4px 6px 0; }
 #xxt-batch-modal .xxt-batch-empty { padding:32px 10px; color:#9ca3af; text-align:center; font-size:12px; line-height:1.7; }
 #xxt-batch-modal .xxt-batch-item { display:flex; gap:10px; align-items:center; padding:10px 11px; margin-bottom:7px; border:1px solid var(--xxt-border); border-radius:12px; background:var(--xxt-surface-solid); transition:all .2s ease; }
@@ -5543,8 +5547,13 @@ label.xxt-dialog-opt {
 .xxt-ai-channel-card small { color:var(--xxt-dlg-text-soft, var(--xxt-text-soft)); font-size:11px; line-height:1.5; }
 .xxt-ai-channel-link { flex:0 0 auto; color:var(--xxt-accent-strong); font-size:11px; font-weight:800; text-decoration:none; white-space:nowrap; }
 .xxt-ai-channel-link:hover { text-decoration:underline; }
+.xxt-ai-channel-actions { flex:0 0 auto; display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:10px; }
+.xxt-ai-guide-link { color:var(--xxt-dlg-text-soft, var(--xxt-text-soft)); font-size:11px; font-weight:700; text-decoration:none; white-space:nowrap; }
+.xxt-ai-guide-link:hover { color:var(--xxt-accent-strong); text-decoration:underline; }
+@media (max-width:560px) { .xxt-ai-channel-card { align-items:flex-start; flex-direction:column; } .xxt-ai-channel-actions { justify-content:flex-start; } }
 [data-xxt-theme="dark"] .xxt-ai-channel-card { background:rgba(124,92,240,.14); border-color:rgba(167,139,250,.34); }
 [data-xxt-theme="dark"] .xxt-ai-channel-link { color:#c4b5fd; }
+[data-xxt-theme="dark"] .xxt-ai-guide-link { color:#cdd6f4; }
 [data-xxt-theme="dark"] #xxt-settings-modal .xxt-theme-btn {
   background: #313244; color: #a6adc8; border-color: #45475a;
 }
@@ -8424,8 +8433,12 @@ label.xxt-dialog-opt {
               <div class="xxt-ai-channel-copy">
                 <strong>还没有 API Key？</strong>
                 <small>可前往第三方 API 服务渠道购买或查看使用说明。也可以继续填写你自己的 OpenAI 兼容服务。</small>
+                <small>使用 AI 功能时，所选题目内容会发送给你配置的 AI 服务商处理。</small>
               </div>
-              <a class="xxt-ai-channel-link" data-ai-channel-link href="${XXT_AI_CHANNEL_URL}" target="_blank" rel="noopener noreferrer">购买 / 查看说明 ↗</a>
+              <div class="xxt-ai-channel-actions">
+                <a class="xxt-ai-guide-link" data-ai-guide-link href="https://github.com/suyu-ops/chaoxing-question-exporter/blob/main/README.md#ai-api-setup" target="_blank" rel="noopener noreferrer">图文配置教程 ↗</a>
+                <a class="xxt-ai-channel-link" data-ai-channel-link href="${XXT_AI_CHANNEL_URL}" target="_blank" rel="noopener noreferrer">购买 / 查看说明 ↗</a>
+              </div>
             </div>
             <label class="xxt-dialog-label" style="display:grid;gap:5px;font-size:12px;font-weight:700;">
               Base URL
@@ -13805,7 +13818,7 @@ label.xxt-dialog-opt {
   // 脚本版本号（与文件头 @version 保持一致）。面板标题区会显示，
   // 方便用户截图求助时你一眼能看出对方跑的是哪个版本。
   // 修改时必须与头部 @version 同步（.test/batch-de.test.js 有断言）。
-  const XXT_SCRIPT_VERSION = '2.1.8';
+  const XXT_SCRIPT_VERSION = '2.1.9';
 
   // XXT_PANEL_HTML：createPanel 里用到的静态 HTML 骨架。
   // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
@@ -14017,6 +14030,10 @@ label.xxt-dialog-opt {
           <span class="xxt-setting-label">AI 提供商</span>
           <button type="button" id="xxt-ai-settings-btn" class="xxt-ai-open-btn">配置 OpenAI 兼容接口</button>
         </div>
+        <div class="xxt-setting-row">
+          <span class="xxt-setting-label">问题反馈</span>
+          <button type="button" id="xxt-diagnostics-btn" class="xxt-ai-open-btn">生成脱敏诊断</button>
+        </div>
         <div class="xxt-setting-row xxt-setting-storage">
           <span class="xxt-setting-label">本地存储占用</span>
           <span class="xxt-setting-value" id="xxt-storage-info">—</span>
@@ -14060,6 +14077,12 @@ label.xxt-dialog-opt {
           <button type="button" id="xxt-batch-rescan">重新扫描目录</button>
           <button type="button" id="xxt-batch-select-all">全选</button>
           <button type="button" id="xxt-batch-select-none">取消全选</button>
+        </div>
+        <div class="xxt-batch-searchbar">
+          <input type="search" id="xxt-batch-search" placeholder="搜索章节名称" aria-label="搜索章节名称">
+          <span class="xxt-batch-search-meta" id="xxt-batch-search-meta" aria-live="polite"></span>
+          <button type="button" id="xxt-batch-select-visible">选中结果</button>
+          <button type="button" id="xxt-batch-clear-visible">取消结果</button>
         </div>
         <div class="xxt-batch-list" id="xxt-batch-list"></div>
         <div class="xxt-batch-actions">
@@ -15792,6 +15815,8 @@ label.xxt-dialog-opt {
     if (aiSettingsBtn) {
       aiSettingsBtn.addEventListener('click', () => { openAiSettings(); });
     }
+    const diagnosticsBtn = modal.querySelector('#xxt-diagnostics-btn');
+    if (diagnosticsBtn) diagnosticsBtn.addEventListener('click', openDiagnosticExportDialog);
 
     // 显示本地存储占用：设置存不进去时，用户能一眼看出是配额问题。
     const storageInfoEl = modal.querySelector('#xxt-storage-info');
@@ -16319,6 +16344,8 @@ label.xxt-dialog-opt {
     enableXxtDragging(batchModal.querySelector('.xxt-batch-box'), batchModal.querySelector('.xxt-modal-header'), 'batch');
     const batchNote = batchModal.querySelector('#xxt-batch-note');
     const batchList = batchModal.querySelector('#xxt-batch-list');
+    const batchSearch = batchModal.querySelector('#xxt-batch-search');
+    const batchSearchMeta = batchModal.querySelector('#xxt-batch-search-meta');
     const batchProgress = batchModal.querySelector('#xxt-batch-progress');
     const batchStartButton = batchModal.querySelector('#xxt-batch-start');
     const batchStopButton = batchModal.querySelector('#xxt-batch-stop');
@@ -16338,6 +16365,7 @@ label.xxt-dialog-opt {
     // 暂停后的运行上下文只保存在当前页面会话：继续时不会重新统计已完成
     // 的章节测验，也不会丢掉已经合并到结果面板里的题目。
     let batchPausedRun = null;
+    let lastBatchRun = null;
 
     // ==================== 风控降档 + 继续冷却 ====================
     // 风控命中后不能只暂停让用户自己想办法：旧实现提示「建议等待 10~30 分钟」，
@@ -16490,6 +16518,100 @@ label.xxt-dialog-opt {
       run.logs.push({ at: Date.now(), message: String(message || ''), level });
       if (run.logs.length > 120) run.logs.splice(0, run.logs.length - 120);
       renderBatchLiveLog(run);
+    }
+
+    function classifyDiagnosticEvent(message, level = '') {
+      const text = String(message || '').toLowerCase();
+      if (/登录已失效|重新登录|passport/.test(text)) return '登录状态提示';
+      if (/403|429|验证码|captcha|访问受限|操作过于频繁|访问频繁|风控/.test(text)) return '访问限制或频率提示';
+      if (/超时|timeout|timed out/.test(text)) return '请求超时';
+      if (/网络|network|failed to fetch|连接失败/.test(text)) return '网络或连接异常';
+      if (/空页面|解析|parse|json|返回.*错误/.test(text)) return '接口响应或页面解析异常';
+      if (/题目|测验|任务卡|iframe|加载|提取失败|异常/.test(text)) return '任务读取或题目识别异常';
+      return level === 'error' ? '未分类错误' : '运行提醒';
+    }
+
+    function openDiagnosticExportDialog(sourceRun = null) {
+      const run = sourceRun || batchExtractionRun || batchPausedRun || lastBatchRun;
+      const logs = Array.isArray(run && run.logs) ? run.logs : [];
+      const notableEvents = logs.filter(item => item && (item.level === 'warn' || item.level === 'error')).slice(-30).map(item => ({
+        time: new Date(Number.isFinite(Number(item.at)) ? Number(item.at) : Date.now()).toISOString(),
+        level: item.level === 'error' ? 'error' : 'warning',
+        category: classifyDiagnosticEvent(item.message, item.level)
+      }));
+      const failures = Array.isArray(run && run.failedList) ? run.failedList : [];
+      const failureCategories = {};
+      failures.forEach(item => {
+        const category = classifyDiagnosticEvent(item && item.reason, 'error');
+        failureCategories[category] = (failureCategories[category] || 0) + 1;
+      });
+      const ua = String(navigator.userAgent || '');
+      const browserMatch = ua.match(/Edg\/(\d+)/) ? ['Edge', ua.match(/Edg\/(\d+)/)[1]]
+        : ua.match(/(?:Chrome|Chromium)\/(\d+)/) ? ['Chrome', ua.match(/(?:Chrome|Chromium)\/(\d+)/)[1]]
+          : ua.match(/Firefox\/(\d+)/) ? ['Firefox', ua.match(/Firefox\/(\d+)/)[1]]
+            : ua.match(/Version\/(\d+).*Safari/) ? ['Safari', ua.match(/Version\/(\d+).*Safari/)[1]] : ['其他浏览器', ''];
+      let siteOrigin = '';
+      try { siteOrigin = new URL(location.href).origin; } catch (e) {}
+      const report = {
+        reportVersion: 1,
+        generatedAt: new Date().toISOString(),
+        script: { version: XXT_SCRIPT_VERSION },
+        environment: { browser: browserMatch.filter(Boolean).join(' '), siteOrigin },
+        configuration: {
+          batchPacing: currentBatchProfile().label,
+          aiBaseUrlConfigured: !!normalizeAiSettings(currentSettings.ai).baseUrl,
+          aiApiKeyConfigured: !!normalizeAiSettings(currentSettings.ai).apiKey,
+          aiModelConfigured: !!normalizeAiSettings(currentSettings.ai).model
+        },
+        batch: run ? {
+          status: run.running ? 'running' : run.stopped ? 'paused' : 'finished',
+          mode: run.silent ? '接口静默' : '页面跳转',
+          selectedChapterCount: Array.isArray(run.selectedTaskPoints) ? run.selectedTaskPoints.length : 0,
+          completedQuizCount: Number(run.completed) || 0,
+          questionCount: batchQuestionCount(run),
+          noQuizChapterCount: Number(run.noQuizCount) || 0,
+          failedChapterCount: new Set(failures.map(item => Number(item.chapterIndex))).size,
+          failureCategories,
+          recentWarningAndErrorCategories: notableEvents
+        } : { status: 'no recent batch run' }
+      };
+      const json = JSON.stringify(report, null, 2);
+      const dialog = xxtOpenDialog({
+        title: '导出脱敏诊断信息',
+        render(body, close) {
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'display:grid;gap:12px;font-size:12px;line-height:1.65;';
+          wrap.innerHTML = `
+            <div class="xxt-dialog-hint">导出前请核对内容。文件只在本机生成，不会自动上传。</div>
+            <div class="xxt-dialog-section">
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">将包含</span><span class="xxt-dialog-opt-hint">脚本版本、浏览器大版本、站点域名、批量模式和档位、题目与章节数量、错误分类及最近 30 条警告/错误的时间和分类。</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">不会包含</span><span class="xxt-dialog-opt-hint">课程或章节名称、课程/任务 ID、题目内容、Cookie、完整网址路径或参数、AI Base URL、API Key 和模型名。</span></div>
+            </div>
+            <details>
+              <summary style="cursor:pointer;font-weight:700;">预览实际导出的 JSON</summary>
+              <pre data-diagnostic-preview style="max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border:1px solid var(--xxt-dlg-border);border-radius:10px;background:var(--xxt-dlg-surface-soft);font:10px/1.5 ui-monospace,Consolas,monospace;"></pre>
+            </details>
+            <div class="xxt-dialog-actions" style="flex-wrap:wrap;">
+              <button type="button" class="xxt-dialog-btn" data-diagnostic-cancel>取消</button>
+              <button type="button" class="xxt-dialog-btn is-primary" data-diagnostic-export>导出诊断 JSON</button>
+            </div>`;
+          body.appendChild(wrap);
+          wrap.querySelector('[data-diagnostic-preview]').textContent = json;
+          wrap.querySelector('[data-diagnostic-cancel]').addEventListener('click', close);
+          wrap.querySelector('[data-diagnostic-export]').addEventListener('click', () => {
+            const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+            try {
+              downloadQuestionBankFile(new Blob([json], { type: 'application/json;charset=utf-8' }), `学习通题目导出-脱敏诊断-${stamp}.json`);
+              close();
+              showStatus(els, '脱敏诊断 JSON 已导出，可附在反馈中', 'ok');
+            } catch (error) {
+              showStatus(els, `诊断文件导出失败：${error && error.message ? error.message : error}`, 'err');
+            }
+          });
+        }
+      });
+      dialog.box.style.width = 'min(620px,94vw)';
+      return dialog;
     }
 
     function updateBatchLiveProgress(message, detail = '', completed = 0, total = 0) {
@@ -17347,13 +17469,30 @@ label.xxt-dialog-opt {
       });
     }
 
+    function getVisibleBatchEntryIndexes() {
+      const query = normalizeBatchText(batchSearch && batchSearch.value).toLocaleLowerCase();
+      return batchEntries.map((entry, index) => ({ entry, index })).filter(({ entry }) => {
+        if (!query) return true;
+        return normalizeBatchText(`${entry.label || ''} ${entry.detail || ''}`).toLocaleLowerCase().includes(query);
+      }).map(item => item.index);
+    }
+
     function renderBatchEntries() {
       const running = !!(batchExtractionRun && batchExtractionRun.running);
       batchMode.disabled = running || !!batchPausedRun;
       // 批量运行时目录窗口已关闭，结果通过进度面板展示。暂停或完成时再重绘。
       if (running && batchExtractionRun.silent && !batchModal.classList.contains('open')) return;
+      const visibleIndexes = getVisibleBatchEntryIndexes();
+      const selectedCount = batchEntries.filter(entry => entry.selected).length;
+      const searching = !!normalizeBatchText(batchSearch && batchSearch.value);
+      if (batchSearchMeta) batchSearchMeta.textContent = searching
+        ? `匹配 ${visibleIndexes.length} / ${batchEntries.length} · 已选 ${selectedCount}`
+        : `${batchEntries.length} 节 · 已选 ${selectedCount}`;
       for (const button of batchModal.querySelectorAll('#xxt-batch-select-all, #xxt-batch-select-none')) {
         button.disabled = running || !!batchPausedRun || !batchEntries.length;
+      }
+      for (const button of batchModal.querySelectorAll('#xxt-batch-select-visible, #xxt-batch-clear-visible')) {
+        button.disabled = running || !!batchPausedRun || !visibleIndexes.length;
       }
       if (!batchEntries.length) {
         if (batchMode.value === 'silent') {
@@ -17366,7 +17505,14 @@ label.xxt-dialog-opt {
         batchStartButton.disabled = true;
         return;
       }
-      batchList.innerHTML = batchEntries.map((entry, index) => {
+      if (!visibleIndexes.length) {
+        batchList.innerHTML = '<div class="xxt-batch-empty">没有匹配的章节。试试更短的关键词，或清空搜索框。</div>';
+        batchStartButton.disabled = running || !selectedCount || (isBatchResumeCoolingDown() && !!batchPausedRun);
+        batchStartButton.textContent = batchPausedRun ? '继续提取' : '开始提取';
+        return;
+      }
+      batchList.innerHTML = visibleIndexes.map(index => {
+        const entry = batchEntries[index];
         const stateText = entry.state === 'current' ? '提取中' : entry.state === 'done' ? '已提取' : entry.state === 'failed' ? '已跳过'
           : entry.state === 'scanned' ? '已扫描' : entry.state === 'noQuiz' ? '无测验' : '待提取';
         const stateClass = entry.state === 'current' ? ' is-current' : entry.state === 'done' ? ' is-done' : entry.state === 'failed' ? ' is-failed' : '';
@@ -17710,6 +17856,46 @@ label.xxt-dialog-opt {
       });
     }
 
+    function showBatchPreflight(options, silent, shouldResume) {
+      const selectedCount = shouldResume
+        ? Math.max(0, batchPausedRun.selectedTaskPoints.length - Math.max(0, Number(batchPausedRun.nextIndex) || 0))
+        : batchEntries.filter(entry => entry.selected).length;
+      const profile = currentBatchProfile();
+      const modeLabel = silent ? '接口静默' : '页面跳转';
+      const paceLabel = silent
+        ? `${profile.label}（请求最小间隔 ${profile.silentGapMs} 毫秒）`
+        : `${profile.label}（章节切换间隔 ${Math.round(profile.navigationGap[0] / 1000)}–${Math.round(profile.navigationGap[1] / 1000)} 秒）`;
+      const dialog = xxtOpenDialog({
+        title: shouldResume ? '继续前确认' : '提取前确认',
+        render(body, close) {
+          const note = document.createElement('div');
+          note.style.cssText = 'display:grid;gap:12px;font-size:12px;line-height:1.65;';
+          note.innerHTML = `
+            <div class="xxt-dialog-hint">请确认本次提取范围和方式：</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">${shouldResume ? '剩余章节' : '章节任务点'}</span><span class="xxt-dialog-opt-hint">${selectedCount} 节</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">提取方式</span><span class="xxt-dialog-opt-hint">${modeLabel}</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">速度档位</span><span class="xxt-dialog-opt-hint">${paceLabel}</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">扫描结果</span><span class="xxt-dialog-opt-hint">${shouldResume ? '从上次断点继续' : `已识别 ${batchEntries.length} 节，当前勾选 ${batchEntries.filter(entry => entry.selected).length} 节`}</span></div>
+            </div>
+            <div class="xxt-dialog-hint">${silent
+              ? '接口静默会在后台读取当前账号可访问的测验卡，不切换课程页面。'
+              : '页面跳转会按所选目录逐节切换。请确认课程目录已展开且所选章节正确。'}</div>
+            <div class="xxt-dialog-actions" style="flex-wrap:wrap;">
+              <button type="button" class="xxt-dialog-btn" data-preflight-cancel>返回修改</button>
+              <button type="button" class="xxt-dialog-btn is-primary" data-preflight-confirm>${shouldResume ? '确认继续' : '确认并开始'}</button>
+            </div>`;
+          body.appendChild(note);
+          note.querySelector('[data-preflight-cancel]').addEventListener('click', close);
+          note.querySelector('[data-preflight-confirm]').addEventListener('click', () => {
+            close();
+            startBatchExtraction({ ...options, confirmed: true });
+          });
+        }
+      });
+      return dialog;
+    }
+
     async function startBatchExtraction(options = {}) {
       if (batchExtractionRun && batchExtractionRun.running) return;
       // 风控冷却中：按钮已禁用，这里再拦一道（快捷键/控制台也能触发）。
@@ -17728,6 +17914,17 @@ label.xxt-dialog-opt {
           expectedCourse !== silentCourseKey(context))) {
         batchNote.textContent = '课程已改变，请返回原课程继续，或重新扫描目录。';
         showStatus(els, batchNote.textContent, 'warn');
+        return;
+      }
+      if (!options.confirmed) {
+        const selectedCount = shouldResume
+          ? Math.max(0, batchPausedRun.selectedTaskPoints.length - Math.max(0, Number(batchPausedRun.nextIndex) || 0))
+          : batchEntries.filter(entry => entry.selected).length;
+        if (!selectedCount) {
+          showStatus(els, '请至少选择一个章节任务点', 'warn');
+          return;
+        }
+        showBatchPreflight(options, silent, shouldResume);
         return;
       }
       if (options.restart) resetBatchForRestart();
@@ -18102,6 +18299,7 @@ label.xxt-dialog-opt {
           ? '所选任务点中未发现可提取的章节测验任务'
         : `批量提取完成：${run.completed} 个章节测验，累计 ${data.total} 题${counts}`;
       if (run.stopped) batchPausedRun = run;
+      else lastBatchRun = run;
       appendBatchLog(run.stopped
         ? `批量提取已暂停：已完成 ${run.completed} 个章节测验，累计 ${data.total} 题；可继续或重新开始。`
         : `批量提取结束：已完成 ${run.completed} 个章节测验，累计 ${data.total} 题${counts}。`,
@@ -18117,43 +18315,64 @@ label.xxt-dialog-opt {
       // 跑完且用户不在看：页面停在后台时只把结果留在面板里，用户切回来才发现
       // 白等了半小时。标题闪烁 + 提示音让他知道“已经跑完了”。
       if (!run.stopped) notifyBatchFinished(run, data.total);
-      // 失败清单：失败章节不再“静默跳过”，跑完时明确告诉用户错在哪。
-      // 暂停时不弹（用户还要继续，弹窗会打断），清单已落盘，继续跑完再展示。
-      if (!run.stopped && run.failedList?.length) showBatchFailedListDialog(run);
+      // 结束时统一展示结果汇总。暂停时不弹（用户还要继续，弹窗会打断）。
+      if (!run.stopped) showBatchResultDialog(run, data);
     }
 
-    // 失败清单弹窗：列出失败章节 + 一键重试 + 导出 CSV。
-    function showBatchFailedListDialog(run) {
+    // 结果弹窗：清楚区分成功测验、无测验章节与真实失败，并提供后续操作。
+    function showBatchResultDialog(run, data) {
       const list = Array.isArray(run.failedList) ? run.failedList : [];
-      if (!list.length) return;
-      const chapterCount = new Set(list.map(item => item.chapterIndex)).size;
+      const chapterCount = new Set(list.map(item => String(item.chapterIndex))).size;
+      const questionCount = Number(data && data.total) || 0;
       xxtOpenDialog({
-        title: `⚠️ 批量提取有 ${list.length} 处失败`,
+        title: list.length ? '章节测验提取结果（有失败）' : '章节测验提取结果',
         render: (body, close) => {
           const wrap = document.createElement('div');
           wrap.style.cssText = 'display:grid;gap:12px;';
           wrap.innerHTML = `
             <div class="xxt-dialog-hint" style="font-size:12px;line-height:1.6;">
-              已成功提取的题目不受影响。重试只处理失败章节。
-              ${run.silent ? '也可切换到页面跳转，核对已勾选的异常小节后再开始提取。新题会合并到当前结果。' : ''}
+              ${run.silent ? '接口静默读取已结束，未切换课程页面。' : '页面跳转提取已结束。'}
+              ${run.noQuizCount ? `完整扫描后有 ${run.noQuizCount} 节未发现测验，已作为“无测验”跳过，不计入失败。` : ''}
+              ${list.length ? '失败项仅列出确实未能读取或提取的任务；已成功题目会保留。' : '本次没有实际提取失败。'}
             </div>
-            <div class="xxt-dialog-section xxt-batch-issues">
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">章节测验</span><span class="xxt-dialog-opt-hint">${Number(run.completed) || 0} 个</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">提取题目</span><span class="xxt-dialog-opt-hint">${questionCount} 道</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">无测验章节</span><span class="xxt-dialog-opt-hint">${Number(run.noQuizCount) || 0} 节</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">失败章节</span><span class="xxt-dialog-opt-hint">${chapterCount} 节 · ${list.length} 项</span></div>
+            </div>
+            ${list.length ? `<div class="xxt-dialog-section xxt-batch-issues">
               ${list.slice(0, 60).map((item, i) => `
                 <div class="xxt-dialog-opt">
                   <span class="xxt-dialog-opt-title">${i + 1}. 失败 · 第 ${Number(item.chapterIndex) + 1} 章${item.taskIndex == null ? '' : ` · 本章第 ${Number(item.taskIndex) + 1} 个测验`}</span>
                   <span class="xxt-dialog-opt-hint">${xxtEscapeHtml(item.chapterLabel || '（无章节名）')}${item.taskLabel ? ` · ${xxtEscapeHtml(item.taskLabel)}` : ''}　原因：${xxtEscapeHtml(item.reason || '未知')}</span>
                 </div>`).join('')}
-            </div>
+            </div>` : ''}
             ${list.length > 60 ? `<div class="xxt-dialog-hint" style="font-size:11px;">仅显示前 60 条，共 ${list.length} 条；导出 CSV 可看全部。</div>` : ''}
             <div class="xxt-dialog-actions" style="flex-wrap:wrap">
               <button type="button" class="xxt-dialog-btn" data-fail-close>关闭</button>
-              <button type="button" class="xxt-dialog-btn is-accent" data-fail-csv>导出清单 CSV</button>
+              ${questionCount ? '<button type="button" class="xxt-dialog-btn is-accent" data-result-download>导出题目</button>' : ''}
+              ${questionCount ? '<button type="button" class="xxt-dialog-btn is-accent" data-result-bank>存入题库</button>' : ''}
+              ${list.length ? '<button type="button" class="xxt-dialog-btn is-accent" data-fail-csv>导出失败清单 CSV</button>' : ''}
+              <button type="button" class="xxt-dialog-btn" data-result-diagnostics>导出脱敏诊断</button>
               ${run.silent ? '<button type="button" class="xxt-dialog-btn is-accent" data-fail-page>切换到页面跳转</button>' : ''}
-              ${chapterCount ? `<button type="button" class="xxt-dialog-btn is-primary" data-fail-retry>重试失败的 ${chapterCount} 章</button>` : ''}
+              ${chapterCount ? `<button type="button" class="xxt-dialog-btn is-primary" data-fail-retry>只重试失败的 ${chapterCount} 章</button>` : ''}
             </div>`;
           body.appendChild(wrap);
           wrap.querySelector('[data-fail-close]').addEventListener('click', close);
-          wrap.querySelector('[data-fail-csv]').addEventListener('click', () => {
+          wrap.querySelector('[data-result-download]')?.addEventListener('click', () => {
+            close();
+            if (els.btnDownload && questionCount) els.btnDownload.click();
+          });
+          wrap.querySelector('[data-result-bank]')?.addEventListener('click', () => {
+            close();
+            if (els.btnSaveToBank && questionCount) els.btnSaveToBank.click();
+          });
+          wrap.querySelector('[data-result-diagnostics]').addEventListener('click', () => {
+            close();
+            openDiagnosticExportDialog(run);
+          });
+          wrap.querySelector('[data-fail-csv]')?.addEventListener('click', () => {
             try {
               downloadQuestionBankFile(
                 new Blob([buildBatchFailedListCsv(list)], { type: 'text/csv;charset=utf-8' }),
@@ -18244,6 +18463,19 @@ label.xxt-dialog-opt {
       if (batchExtractionRun && batchExtractionRun.running) return;
       batchEntries.forEach(entry => { entry.selected = false; }); renderBatchEntries();
       updateBatchProgress('尚未选择课程任务点');
+    });
+    batchSearch.addEventListener('input', renderBatchEntries);
+    batchModal.querySelector('#xxt-batch-select-visible').addEventListener('click', () => {
+      if (batchExtractionRun && batchExtractionRun.running) return;
+      getVisibleBatchEntryIndexes().forEach(index => { batchEntries[index].selected = true; });
+      renderBatchEntries();
+      updateBatchProgress(`已选择 ${batchEntries.filter(entry => entry.selected).length} / ${batchEntries.length} 个课程任务点`);
+    });
+    batchModal.querySelector('#xxt-batch-clear-visible').addEventListener('click', () => {
+      if (batchExtractionRun && batchExtractionRun.running) return;
+      getVisibleBatchEntryIndexes().forEach(index => { batchEntries[index].selected = false; });
+      renderBatchEntries();
+      updateBatchProgress(`已选择 ${batchEntries.filter(entry => entry.selected).length} / ${batchEntries.length} 个课程任务点`);
     });
     batchList.addEventListener('change', event => {
       const index = Number(event.target && event.target.dataset && event.target.dataset.batchSelect);
