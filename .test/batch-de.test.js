@@ -454,19 +454,19 @@ const mkQuestion = (overrides = {}) => ({
     check('面板标题区显示版本号', /<span class="xxt-version" id="xxt-version"/.test(src), true);
     check('版本号 CSS 存在', /#xxt-panel \.xxt-version \{/.test(src), true);
     check('版本号有暗色变体', /\[data-xxt-theme="dark"\] #xxt-panel \.xxt-version/.test(src), true);
-    // 星夜题库广告位（按设计稿重做后）：必须带广告标识 + 声明为第三方。
+    // 星夜 API 广告位：保留广告标识、第三方说明和服务商外链。
     // 「不会上传」的信息已从广告位移到题库区卡片的绿色徐章上。
-    check('星夜题库带广告标识', /class="xxt-tiku-promo-ad"/.test(src), true);
-    check('星夜题库声明为第三方/外部',
-      src.includes('第三方网站资源，与本脚本无关'), true);
+    check('星夜 API 广告位带广告标识', /class="xxt-tiku-promo-ad"/.test(src), true);
+    check('星夜 API 广告位保留自选服务商提示',
+      src.includes('第三方 API 服务；也可以继续使用自己的服务商'), true);
     check('广告位不再带旧的长说明段落',
       /class="xxt-tiku-promo-note"/.test(src), false);
     check('「不会上传」改由题库区卡片的绿色徐章承担',
       /xxt-bank-entry-local">本地存储 · 不上传</.test(src), true);
     check('题库区徐章有绿色样式',
       /xxt-bank-entry-copy strong em\.xxt-bank-entry-local/.test(src), true);
-    check('星夜题库外链带 noopener',
-      /xxt-tiku-promo-link" href="https:\/\/tiku888\.top\/" target="_blank" rel="noopener noreferrer"/.test(src), true);
+    check('星夜 API 外链带 noopener',
+      /xxt-tiku-promo-link" href="\$\{XXT_AI_CHANNEL_URL\}" target="_blank" rel="noopener noreferrer"/.test(src), true);
     // 历史记录改名为「历史导出记录」并作为题库区下方的组件。
     check('面板组件名为「历史导出记录」', src.includes('<strong>历史导出记录<em'), true);
     check('历史弹窗标题同步', src.includes('<h3>历史导出记录</h3>'), true);
