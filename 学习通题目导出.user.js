@@ -4013,18 +4013,16 @@ label.xxt-dialog-opt {
 
 .xxt-hidden { display: none !important; }
 
-/* ===== QQ 群反馈入口 ===== */
-#xxt-panel .xxt-feedback-link {
+/* ===== 作者 QQ 信息 ===== */
+#xxt-panel .xxt-author-qq {
   display: inline-flex; align-items: center; justify-content: center; gap: 3px;
   height: 24px; padding: 0 8px; border-radius: 99px;
   background: #3b82f6;
-  color: #fff !important; text-decoration: none;
+  color: #fff;
   font-size: 10px; font-weight: 800; white-space: nowrap;
   box-shadow: 0 3px 8px -4px rgba(59,130,246,.8);
-  transition: background .18s ease, transform .12s ease;
+  user-select: text; cursor: text;
 }
-#xxt-panel .xxt-feedback-link:hover { background: #2563eb; transform: translateY(-1px); }
-#xxt-panel .xxt-feedback-link:active { transform: scale(.95); }
 
 /* ===== 设置/历史 圆形小按钮 ===== */
 #xxt-panel .xxt-settings-btn {
@@ -5225,7 +5223,7 @@ label.xxt-dialog-opt {
 }
 /* 面板很窄：隐藏次要文案，只留图标与主标题 */
 @container xxtpanel (max-width: 240px) {
-  #xxt-panel .xxt-feedback-link { display: none; }
+  #xxt-panel .xxt-author-qq { display: none; }
   #xxt-panel .xxt-brand-icon { display: none; }
   #xxt-panel .xxt-version { display: none; }
 }
@@ -13829,9 +13827,7 @@ label.xxt-dialog-opt {
           <span class="xxt-version" id="xxt-version" title="当前脚本版本">v${XXT_SCRIPT_VERSION}</span>
         </div>
         <div class="xxt-header-tools">
-          <a class="xxt-feedback-link" id="xxt-feedbackLink"
-             href="https://qm.qq.com/cgi-bin/qm/qr?k=576pg6G95bKB3A1nGXaUo3pY_xYdeBEW&amp;jump_from=webapi&amp;authKey=VEDKaRZobYLzHSWu87P/RqGVH6E7FiPrCfcNpkBURCDt3TbVCWJ8mUZ3yh3obWIa"
-             target="_blank" rel="noopener noreferrer" title="加入 QQ 群反馈问题">QQ群反馈</a>
+          <span class="xxt-author-qq" title="作者 QQ：3975741474" aria-label="作者 QQ：3975741474">作者 QQ：3975741474</span>
           <button class="xxt-collapse-btn" id="xxt-collapseBtn" title="最小化面板" aria-label="最小化面板" aria-expanded="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
           </button>
