@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      2.2.1
+// @version      2.2.2
 // @run-at       document-start
 // @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -3446,60 +3446,6 @@ label.xxt-dialog-opt {
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center;
 }
 #xxt-panel .xxt-bank-entry:hover .xxt-bank-entry-arrow { color: #8b5cf6; transform: translateX(2px); }
-/* ===== 星夜 API 渠道广告位（页脚单行条）=====
- * 严格按设计稿：外层一条浅灰描边，内部左右两栏 ——
- * 左：图标 + 标题 + 「广告」灰底小标签 + 副标题；右：两枚紧凑描边按钮。
- * 不再写「这是外部广告链接」那段说明 —— 广告标识 + 副标题已足够。 */
-#xxt-panel .xxt-tiku-promo {
-  margin: 0 0 8px; padding: 9px 12px;
-  border: 1px solid var(--xxt-border); border-radius: 12px;
-  background: #f8fafc;
-}
-#xxt-panel .xxt-tiku-promo-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-}
-#xxt-panel .xxt-tiku-promo-top {
-  display: flex; align-items: center; gap: 9px; min-width: 0;
-}
-#xxt-panel .xxt-tiku-promo-icon {
-  width: 26px; height: 26px; flex: 0 0 26px; border-radius: 8px;
-  display: grid; place-items: center;
-  background: #e2e8f0; color: #475569; font-size: 13px; line-height: 1;
-}
-#xxt-panel .xxt-tiku-promo-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-#xxt-panel .xxt-tiku-promo-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
-#xxt-panel .xxt-tiku-promo-title {
-  color: var(--xxt-text); font-size: 12.5px; font-weight: 500; line-height: 1.3;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-/* 「广告」标签：灰底而非描边 —— 设计稿里是 bg-slate-200/80 的实底。 */
-#xxt-panel .xxt-tiku-promo-ad {
-  flex: 0 0 auto; padding: 1px 5px; border-radius: 4px;
-  background: #e2e8f0; color: #64748b;
-  font-size: 9.5px; font-weight: 500; line-height: 1.3; white-space: nowrap;
-}
-#xxt-panel .xxt-tiku-promo-copy small {
-  color: var(--xxt-text-soft); font-size: 10.5px; line-height: 1.35; font-weight: 400;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-#xxt-panel .xxt-tiku-promo-actions {
-  display: flex; align-items: center; gap: 5px; flex: 0 0 auto;
-}
-#xxt-panel .xxt-tiku-promo-link {
-  display: inline-flex; align-items: center; gap: 3px;
-  padding: 4px 8px; border: 1px solid var(--xxt-border); border-radius: 8px;
-  background: #ffffff; color: var(--xxt-text-soft);
-  font-family: inherit; font-size: 10.5px; font-weight: 500; line-height: 1.2;
-  cursor: pointer;
-  text-decoration: none; white-space: nowrap; transition: all .16s ease;
-}
-#xxt-panel .xxt-tiku-promo-link:hover {
-  background: #f1f5f9; color: var(--xxt-text); border-color: #cbd5e1;
-}
-#xxt-panel .xxt-tiku-promo-link:focus-visible {
-  outline: none; box-shadow: 0 0 0 3px rgba(100,116,139,.18);
-}
-#xxt-panel .xxt-tiku-promo-link i { font-style: normal; font-size: 10px; line-height: 1; opacity: .7; }
 /* ===== 主操作按钮（提取本页 / 批量提取章节测验） ===== */
 #xxt-panel .xxt-primary-actions { display:grid; grid-template-columns:2fr 3fr; gap:7px; margin:0 0 8px; }
 #xxt-panel .xxt-btn-extract {
@@ -4013,16 +3959,18 @@ label.xxt-dialog-opt {
 
 .xxt-hidden { display: none !important; }
 
-/* ===== 作者 QQ 信息 ===== */
-#xxt-panel .xxt-author-qq {
-  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-  height: 24px; padding: 0 8px; border-radius: 99px;
-  background: #3b82f6;
-  color: #fff;
-  font-size: 10px; font-weight: 800; white-space: nowrap;
-  box-shadow: 0 3px 8px -4px rgba(59,130,246,.8);
-  user-select: text; cursor: text;
+/* ===== QQ 群反馈入口 ===== */
+#xxt-panel .xxt-author-group {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 0; height: 25px; padding: 0 10px; border: 1px solid rgba(255,255,255,.2); border-radius: 99px;
+  background: linear-gradient(135deg,#4f8df8 0%,#4269e8 100%); color: #fff;
+  font-size: 10px; font-weight: 800; line-height: 1; white-space: nowrap; text-decoration: none;
+  box-shadow: 0 3px 9px -4px rgba(59,98,225,.8); transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
 }
+#xxt-panel .xxt-author-group:hover { transform: translateY(-1px); filter: brightness(1.05); box-shadow: 0 5px 12px -4px rgba(59,98,225,.68); }
+#xxt-panel .xxt-author-group:active { transform: translateY(0) scale(.97); }
+#xxt-panel .xxt-author-group:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; }
+#xxt-panel .xxt-author-group svg { width: 12px; height: 12px; flex: 0 0 auto; }
 
 /* ===== 设置/历史 圆形小按钮 ===== */
 #xxt-panel .xxt-settings-btn {
@@ -4292,8 +4240,8 @@ label.xxt-dialog-opt {
 
 
 /* ===== 题库区弹窗（SaaS 化重构） =====
- * 信息架构：标题栏（库名 + 元信息）→ 库选择区 → 主操作条 → 搜索/筛选一行
- * → AI 工具区（可折叠）→ 批量选择条 → 题目列表 → 底部对比栏。
+ * 信息架构：标题栏（库名 + 元信息）→ 库选择区 → 合并的 AI 服务卡片
+ *（账户提示常显、AI 操作可折叠）→ 主操作条 → 搜索/筛选 → 批量选择条 → 题目列表 → 底部对比栏。
  * 组件规范：主控件 34px 高 / 10px 圆角；小控件 28px / 8px；卡片 14px；间距 8px 栅格。
  */
 #xxt-bank-modal {
@@ -4384,6 +4332,15 @@ label.xxt-dialog-opt {
 #xxt-bank-modal .xxt-bank-picker { flex: 1 1 260px; min-width: 200px; display: grid; gap: 5px; }
 #xxt-bank-modal .xxt-bank-picker-label { font-size: 11px; font-weight: 700; color: var(--bk-text-3); }
 #xxt-bank-modal .xxt-bank-topbar-actions { display: flex; align-items: center; gap: 6px; }
+#xxt-bank-modal .xxt-bank-ai-account {
+  min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px; background: linear-gradient(100deg, #faf5ff 0%, #f5f3ff 56%, #eef2ff 100%);
+}
+#xxt-bank-modal .xxt-bank-ai-account-copy { min-width: 0; display: grid; gap: 3px; }
+#xxt-bank-modal .xxt-bank-ai-account-title { color: #6d28d9; font-size: 11.5px; font-weight: 800; }
+#xxt-bank-modal .xxt-bank-ai-account-message { color: var(--bk-text-2); font-size: 11px; line-height: 1.45; }
+#xxt-bank-modal .xxt-bank-ai-account-button { flex: 0 0 auto; border-color: #7c3aed; background: #7c3aed; color: #fff; }
+#xxt-bank-modal .xxt-bank-ai-account-button:hover { border-color: #6d28d9; background: #6d28d9; color: #fff; }
 
 /* 统一表单控件 */
 #xxt-bank-modal select,
@@ -4471,18 +4428,19 @@ label.xxt-dialog-opt {
 #xxt-bank-modal .xxt-bank-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #xxt-bank-modal .xxt-bank-filters select { width: auto; min-width: 124px; }
 
-/* AI 工具区：默认折叠，标题行常显模型状态 */
+/* AI 服务与工具合并为一张卡片：账户提示常显，复杂操作默认收起。 */
 #xxt-bank-modal .xxt-bank-ai {
-  margin-top: 12px; overflow: hidden;
+  margin: 0 0 12px; overflow: hidden;
   border: 1px solid var(--bk-ai-200); border-radius: 12px;
   background: linear-gradient(100deg, #faf5ff 0%, #f5f3ff 45%, #eef2ff 100%);
 }
-#xxt-bank-modal .xxt-bank-ai > summary {
+#xxt-bank-modal .xxt-bank-ai-tools { border-top: 1px solid rgba(167,139,250,.24); }
+#xxt-bank-modal .xxt-bank-ai-tools > summary {
   list-style: none; cursor: pointer; user-select: none;
   display: flex; align-items: center; gap: 8px; padding: 9px 12px;
 }
-#xxt-bank-modal .xxt-bank-ai > summary::-webkit-details-marker { display: none; }
-#xxt-bank-modal .xxt-bank-ai > summary:focus-visible { outline: 2px solid var(--bk-ai); outline-offset: -2px; border-radius: 12px; }
+#xxt-bank-modal .xxt-bank-ai-tools > summary::-webkit-details-marker { display: none; }
+#xxt-bank-modal .xxt-bank-ai-tools > summary:focus-visible { outline: 2px solid var(--bk-ai); outline-offset: -2px; }
 #xxt-bank-modal .xxt-bank-ai-title {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 11.5px; font-weight: 800; color: var(--bk-ai);
@@ -4498,23 +4456,29 @@ label.xxt-dialog-opt {
   border-right: 1.8px solid var(--bk-ai); border-bottom: 1.8px solid var(--bk-ai);
   transform: rotate(45deg) translateY(-2px); transition: transform .18s ease;
 }
-#xxt-bank-modal .xxt-bank-ai[open] > summary .xxt-bank-ai-chevron { transform: rotate(-135deg) translateY(-2px); }
+#xxt-bank-modal .xxt-bank-ai-tools[open] > summary .xxt-bank-ai-chevron { transform: rotate(-135deg) translateY(-2px); }
 #xxt-bank-modal .xxt-bank-ai-panel { padding: 0 12px 11px; display: grid; gap: 8px; }
-#xxt-bank-modal .xxt-bank-ai-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+#xxt-bank-modal .xxt-bank-ai-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#xxt-bank-modal .xxt-bank-ai-mode { flex: 1 1 250px; width: auto !important; min-width: 190px; }
 #xxt-bank-modal .xxt-bank-ai-actions button {
   height: var(--bk-h-sm); padding: 0 11px;
   border: 1px solid var(--bk-ai-200); border-radius: var(--bk-r-sm);
   background: #fff; color: var(--bk-ai); font: 700 11px/1 inherit; cursor: pointer;
   transition: background .16s ease, border-color .16s ease, transform .12s ease;
 }
+#xxt-bank-modal .xxt-bank-ai-actions button[data-ai-action="run-selected"] { height: var(--bk-h); padding: 0 16px; border-color: var(--bk-ai); background: var(--bk-ai); color: #fff; }
+#xxt-bank-modal .xxt-bank-ai-actions button[data-ai-action="run-selected"]:hover:not(:disabled) { border-color: #6d28d9; background: #6d28d9; color: #fff; }
 #xxt-bank-modal .xxt-bank-ai-actions button:hover:not(:disabled) { background: var(--bk-ai-50); border-color: #c4b5fd; }
 #xxt-bank-modal .xxt-bank-ai-actions button:active:not(:disabled) { transform: scale(.97); }
 #xxt-bank-modal .xxt-bank-ai-actions button:disabled { background: #f1f5f9; border-color: var(--bk-line); color: var(--bk-text-3); cursor: not-allowed; }
+#xxt-bank-modal .xxt-bank-ai-more { border-top: 1px solid rgba(167,139,250,.18); padding-top: 7px; }
+#xxt-bank-modal .xxt-bank-ai-more > summary { color: var(--bk-ai); cursor: pointer; font-size: 10.5px; font-weight: 700; }
+#xxt-bank-modal .xxt-bank-ai-more-actions { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 7px; }
+#xxt-bank-modal .xxt-bank-ai-more-actions button { height: var(--bk-h-sm); padding: 0 10px; border: 1px solid var(--bk-ai-200); border-radius: var(--bk-r-sm); background: #fff; color: var(--bk-ai); font: 700 10.5px/1 inherit; cursor: pointer; }
+#xxt-bank-modal .xxt-bank-ai-more-actions button:hover:not(:disabled) { background: var(--bk-ai-50); border-color: #c4b5fd; }
 #xxt-bank-modal .xxt-bank-ai-progress { font-size: 11px; color: #6d28d9; font-weight: 600; line-height: 1.5; white-space: pre-wrap; }
 #xxt-bank-modal .xxt-bank-ai-bar { height: 4px; border-radius: 99px; background: rgba(124,58,237,.15); overflow: hidden; }
 #xxt-bank-modal .xxt-bank-ai-bar i { display: block; height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg,#8b5cf6,#6366f1); transition: width .25s ease; }
-#xxt-bank-modal .xxt-bank-ai-banner { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--bk-r); border: 1px dashed #d8b4fe; background: rgba(250,245,255,.6); color: #6b21a8; font-size: 11px; line-height: 1.55; }
-#xxt-bank-modal .xxt-bank-ai-banner button { margin-left: 6px; border: 1px solid #d8b4fe; background: #fff; color: var(--bk-ai); border-radius: 6px; padding: 3px 8px; cursor: pointer; font: 700 11px inherit; }
 
 /* 批量选择条：计数在左，选择动作在右 */
 #xxt-bank-modal .xxt-bank-selectbar {
@@ -4834,6 +4798,8 @@ label.xxt-dialog-opt {
   #xxt-bank-modal .xxt-bank-divider { display: none; }
   #xxt-bank-modal .xxt-bank-topbar-actions { width: 100%; max-width: 100%; }
   #xxt-bank-modal .xxt-bank-topbar-actions .xxt-bank-btn { flex: 1 1 auto; min-width: 0; }
+  #xxt-bank-modal .xxt-bank-ai-account { align-items: stretch; flex-direction: column; gap: 7px; }
+  #xxt-bank-modal .xxt-bank-ai-account-button { width: 100%; }
   #xxt-bank-modal .xxt-bank-selectbar-actions { margin-left: 0; width: 100%; max-width: 100%; }
   #xxt-bank-modal .xxt-bank-selectbar-actions button { flex: 1 1 auto; min-width: 0; }
   #xxt-bank-modal #xxt-bank-done { margin-left: 0; width: 100%; max-width: 100%; }
@@ -5223,7 +5189,7 @@ label.xxt-dialog-opt {
 }
 /* 面板很窄：隐藏次要文案，只留图标与主标题 */
 @container xxtpanel (max-width: 240px) {
-  #xxt-panel .xxt-author-qq { display: none; }
+  #xxt-panel .xxt-author-group { display: none; }
   #xxt-panel .xxt-brand-icon { display: none; }
   #xxt-panel .xxt-version { display: none; }
 }
@@ -5354,20 +5320,6 @@ label.xxt-dialog-opt {
 [data-xxt-theme="dark"] #xxt-panel .xxt-history-entry-count { background: #28283a !important; color: #9399b2 !important; }
 [data-xxt-theme="dark"] #xxt-panel .xxt-bank-entry-arrow { color: #6b7391; }
 [data-xxt-theme="dark"] #xxt-panel .xxt-bank-entry:hover .xxt-bank-entry-arrow { color: #c4b5fd; }
-[data-xxt-theme="dark"] #xxt-panel .xxt-tiku-promo {
-  background: #181825;
-  border-color: rgba(205,214,244,.14);
-}
-[data-xxt-theme="dark"] #xxt-panel .xxt-tiku-promo-icon { background: #28283a; color: #cdd6f4; }
-[data-xxt-theme="dark"] #xxt-panel .xxt-tiku-promo-title { color: #cdd6f4; }
-[data-xxt-theme="dark"] #xxt-panel .xxt-tiku-promo-ad { background: #28283a; color: #9399b2; }
-[data-xxt-theme="dark"] #xxt-panel .xxt-tiku-promo-copy small { color: #7f869e; }
-[data-xxt-theme="dark"] #xxt-panel .xxt-tiku-promo-link {
-  background: #11111b; border-color: rgba(205,214,244,.16); color: #9399b2;
-}
-[data-xxt-theme="dark"] #xxt-panel .xxt-tiku-promo-link:hover {
-  background: #1b1b2b; border-color: rgba(205,214,244,.28); color: #cdd6f4;
-}
 [data-xxt-theme="dark"] #xxt-panel .xxt-btn-batch { background:#181825; border-color:rgba(196,181,253,.4); color:#ddd6fe; }
 [data-xxt-theme="dark"] #xxt-panel .xxt-btn-batch::before { background: #c4b5fd; }
 [data-xxt-theme="dark"] #xxt-panel .xxt-btn-batch:hover { background: rgba(124,58,237,.2); border-color:#a78bfa; }
@@ -5610,6 +5562,10 @@ label.xxt-dialog-opt {
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-box { background: var(--bk-surface); border-color: rgba(205,214,244,.12); }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-modal-header,
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-topbar { background: #181825; border-bottom-color: var(--bk-line-soft); }
+[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-account { border-color: rgba(167,139,250,.34); background: linear-gradient(100deg, rgba(88,28,135,.22), rgba(49,46,129,.24)); }
+[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-account-title { color: #ddd6fe; }
+[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-account-message { color: #cdd6f4; }
+[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-account-button { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-modal-close:hover { background: rgba(205,214,244,.1); color: #cdd6f4; }
 [data-xxt-theme="dark"] #xxt-bank-modal select,
 [data-xxt-theme="dark"] #xxt-bank-modal input { background: #181825; color: #cdd6f4; border-color: #45475a; }
@@ -5664,14 +5620,17 @@ label.xxt-dialog-opt {
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-threshold { color: #a6adc8; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-compare-status { background: #11111b; color: #a6adc8; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai { border-color: rgba(167,139,250,.32); background: linear-gradient(100deg, rgba(88,28,135,.22) 0%, rgba(49,46,129,.24) 52%, rgba(30,58,138,.20) 100%); }
+[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-tools { border-top-color: rgba(167,139,250,.24); }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-state { background: rgba(124,58,237,.24); border-color: rgba(167,139,250,.4); color: #ddd6fe; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-actions button { background: #1b1b2b; border-color: rgba(167,139,250,.34); color: #d8b4fe; }
+[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-actions button[data-ai-action="run-selected"] { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-actions button:hover:not(:disabled) { background: rgba(147,51,234,.24); border-color: #c084fc; }
+[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-actions button[data-ai-action="run-selected"]:hover:not(:disabled) { background: #6d28d9; border-color: #8b5cf6; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-actions button:disabled { background: #11111b; border-color: #313244; color: #585b70; }
+[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-more-actions button { background: #1b1b2b; border-color: rgba(167,139,250,.34); color: #d8b4fe; }
+[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-more-actions button:hover:not(:disabled) { background: rgba(147,51,234,.24); border-color: #c084fc; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-progress { color: #d8b4fe; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-bar { background: rgba(167,139,250,.2); }
-[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-banner { background: rgba(124,58,237,.14); border-color: rgba(167,139,250,.36); color: #ddd6fe; }
-[data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-banner button { background: #1b1b2b; border-color: rgba(167,139,250,.34); color: #d8b4fe; }
 
 [data-xxt-theme="dark"] #xxt-save-bank-modal .xxt-save-bank-box { background:#1e1e2e; --xxt-surface-solid:#181825; --xxt-border:#313244; --xxt-text:#f5f7fb; --xxt-text-soft:#b8c0d8; }
 [data-xxt-theme="dark"] #xxt-save-bank-modal .xxt-modal-header, [data-xxt-theme="dark"] #xxt-save-bank-modal .xxt-save-bank-actions { border-color:rgba(205,214,244,.10); }
@@ -5846,16 +5805,9 @@ label.xxt-dialog-opt {
     bankThreshold: 90,          // 题库对比阈值（50-100）
     batchPacing: 'fast',        // 批量提取节奏档位：safe | normal | fast
     batchFinishSound: true,     // 批量跑完且页面在后台时播提示音，默认开启
-    // OpenAI 兼容提供商配置：题库区的“AI 补答案 / 纠错审核”使用这里的信息。
-    // apiKey 只保存在本机 localStorage，不会随题库导出。
+    // AI 服务端次数代理配置。旧版本地提供商凭据不再参与运行。
     ai: {
-      baseUrl: '',              // 例如 https://api.openai.com/v1
-      apiKey: '',
-      model: '',
-      models: [],               // “一键获取模型”缓存
       concurrency: 2,           // 批量请求并发数（1-6）
-      lastTestAt: '',
-      lastTestOk: null,
       reviewThreshold: 0        // 待审核阈值：0 = 关闭（默认）；0~1 开启后低于该置信度的答案只入待审核队列
     }
   };
@@ -5864,13 +5816,7 @@ label.xxt-dialog-opt {
   function normalizeAiSettings(saved) {
     const source = saved && typeof saved === 'object' ? saved : {};
     return {
-      baseUrl: typeof source.baseUrl === 'string' ? source.baseUrl.trim() : '',
-      apiKey: typeof source.apiKey === 'string' ? source.apiKey.trim() : '',
-      model: typeof source.model === 'string' ? source.model.trim() : '',
-      models: Array.isArray(source.models) ? source.models.filter(item => typeof item === 'string' && item.trim()).slice(0, 500) : [],
       concurrency: Math.max(1, Math.min(6, Number(source.concurrency) || 2)),
-      lastTestAt: typeof source.lastTestAt === 'string' ? source.lastTestAt : '',
-      lastTestOk: typeof source.lastTestOk === 'boolean' ? source.lastTestOk : null,
       // 待审核阈值：0 表示关闭（保持旧行为），开启时钳到 [0,1]。
       reviewThreshold: Math.max(0, Math.min(1, Number(source.reviewThreshold) || 0))
     };
@@ -5939,7 +5885,7 @@ label.xxt-dialog-opt {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (raw) {
         const saved = JSON.parse(raw);
-        return {
+        const normalized = {
           theme: saved.theme || DEFAULT_SETTINGS.theme,
           // 旧版本录制时没有校验，可能存着 Ctrl+W / 裸键这类危险或误触发的组合；启动时拦一道。
           // 用 typeof 守卫：设置相关的单元测试会单独抽 loadSettings，那时 validateShortcut 不在作用域。
@@ -5964,6 +5910,11 @@ label.xxt-dialog-opt {
           batchFinishSound: saved.batchFinishSound !== undefined ? saved.batchFinishSound !== false : DEFAULT_SETTINGS.batchFinishSound,
           ai: normalizeAiSettings(saved.ai)
         };
+        // 旧版自定义 API Key 已不再使用，升级时从脚本设置里移除。
+        if (saved.ai && (saved.ai.apiKey || saved.ai.baseUrl || saved.ai.model || saved.ai.models)) {
+          try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(normalized)); } catch (e) { /* 运行时仍忽略旧凭据 */ }
+        }
+        return normalized;
       }
     } catch (e) { /* ignore */ }
     return {
@@ -7752,10 +7703,62 @@ label.xxt-dialog-opt {
     return Object.values(raw).some(value => Array.isArray(value));
   }
 
-  // ==================== AI：OpenAI 兼容提供商 ====================
-  // 这是用户指定的第三方 API 服务入口。它不是 OpenAI 官方站点，
-  // 只作为不知道如何获取 API Key 时的购买 / 说明链接，不改变自定义接口能力。
-  const XXT_AI_CHANNEL_URL = 'https://sub.suyuwk.top';
+  // ==================== AI：服务端次数代理 ====================
+  const XXT_AI_SERVICE_URL = 'https://tiqu.suyuwk.top';
+  const XXT_AI_TOKEN_STORAGE_KEY = 'xxt_ai_service_token_v1';
+  const XXT_AI_DEVICE_STORAGE_KEY = 'xxt_ai_device_id_v1';
+  const XXT_AI_PENDING_ORDER_STORAGE_KEY = 'xxt_ai_pending_order_v1';
+  const XXT_AI_PAYMENT_REQUEST_STORAGE_KEY = 'xxt_ai_payment_request_v1';
+  let xxtAiCreditBalance = null;
+  let xxtAiAccountId = '';
+
+  function xxtAiStorageGet(key) {
+    try {
+      const value = typeof GM_getValue === 'function' ? GM_getValue(key, '') : '';
+      if (typeof value === 'string' && value) return value;
+    } catch (e) { /* 回退到本机 localStorage */ }
+    try { return String(localStorage.getItem(key) || ''); } catch (e) { return ''; }
+  }
+
+  function xxtAiStorageSet(key, value) {
+    try {
+      if (typeof GM_setValue === 'function') { GM_setValue(key, String(value || '')); return true; }
+    } catch (e) { /* 回退到本机 localStorage */ }
+    try { localStorage.setItem(key, String(value || '')); return true; } catch (e) { return false; }
+  }
+
+  function xxtAiServiceToken() {
+    return xxtAiStorageGet(XXT_AI_TOKEN_STORAGE_KEY).trim();
+  }
+
+  function xxtAiDeviceId() {
+    let id = xxtAiStorageGet(XXT_AI_DEVICE_STORAGE_KEY).trim();
+    if (id.length >= 20) return id;
+    try {
+      id = 'xxt_' + Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
+    } catch (e) {
+      id = 'xxt_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    }
+    xxtAiStorageSet(XXT_AI_DEVICE_STORAGE_KEY, id);
+    return id;
+  }
+
+  function xxtAiRequestId() {
+    try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (e) { /* fallback */ }
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+
+  function xxtAiPaymentRequestId(productId, paymentType) {
+    let previous = null;
+    try { previous = JSON.parse(xxtAiStorageGet(XXT_AI_PAYMENT_REQUEST_STORAGE_KEY) || 'null'); } catch (e) { /* replace invalid local state */ }
+    if (previous && previous.productId === productId && previous.paymentType === paymentType && typeof previous.id === 'string' && previous.id) return previous.id;
+    const next = { productId, paymentType, id: xxtAiRequestId() };
+    if (!xxtAiStorageSet(XXT_AI_PAYMENT_REQUEST_STORAGE_KEY, JSON.stringify(next))) {
+      throw new Error('无法保存订单请求编号，请检查脚本存储权限后重试');
+    }
+    return next.id;
+  }
+
   // 统一的 HTTP 层：优先 GM_xmlhttpRequest（可绕开 CORS），失败时回退 fetch。
   function xxtAiHttp(options = {}) {
     const { url, method = 'GET', headers = {}, body = null, timeout = 90000 } = options;
@@ -7770,7 +7773,7 @@ label.xxt-dialog-opt {
             headers,
             data: body == null ? undefined : body,
             timeout,
-            onload: response => done(resolve, { status: Number(response.status) || 0, text: String(response.responseText || '') }),
+            onload: response => done(resolve, { status: Number(response.status) || 0, text: String(response.responseText || ''), headers: String(response.responseHeaders || '') }),
             onerror: () => done(reject, new Error('网络请求失败，请检查 Base URL 与网络连通性')),
             ontimeout: () => done(reject, new Error('请求超时（' + Math.round(timeout / 1000) + ' 秒）')),
             onabort: () => done(reject, new Error('请求已取消'))
@@ -7781,61 +7784,19 @@ label.xxt-dialog-opt {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeout);
       fetch(url, { method, headers, body: body == null ? undefined : body, signal: controller.signal })
-        .then(async response => done(resolve, { status: response.status, text: await response.text() }))
+        .then(async response => done(resolve, { status: response.status, text: await response.text(), headers: '' }))
         .catch(error => done(reject, new Error(error && error.name === 'AbortError' ? '请求超时' : (error.message || '网络请求失败'))))
         .finally(() => clearTimeout(timer));
     });
   }
 
-  function xxtNormalizeAiBaseUrl(value) {
-    let url = String(value || '').trim();
-    if (!url) return '';
-    url = url.replace(/\/+$/, '');
-    url = url.replace(/\/(?:chat\/completions|models)$/i, '');
-    // 用户常直接填 https://api.xxx.com，这里补上 /v1；已有 /v1、/v2 等版本段则保持不变。
-    if (!/\/v\d+[a-z]*$/i.test(url)) url += '/v1';
-    return url;
-  }
-
   function xxtAiConfigReady() {
-    const ai = (currentSettings && currentSettings.ai) || {};
-    return !!(xxtNormalizeAiBaseUrl(ai.baseUrl) && ai.apiKey && ai.model);
+    return !!xxtAiServiceToken();
   }
 
   function xxtAiConfigHint() {
-    const ai = (currentSettings && currentSettings.ai) || {};
-    const missing = [];
-    if (!xxtNormalizeAiBaseUrl(ai.baseUrl)) missing.push('Base URL');
-    if (!ai.apiKey) missing.push('API Key');
-    if (!ai.model) missing.push('模型');
-    return missing.length ? `请先在“AI 设置”里补全：${missing.join('、')}` : '';
-  }
-
-  async function xxtAiListModels() {
-    const ai = (currentSettings && currentSettings.ai) || {};
-    const base = xxtNormalizeAiBaseUrl(ai.baseUrl);
-    if (!base) throw new Error('请先填写 Base URL，例如 https://api.openai.com/v1');
-    if (!ai.apiKey) throw new Error('请先填写 API Key');
-    const response = await xxtAiHttp({
-      url: `${base}/models`,
-      method: 'GET',
-      headers: { 'Authorization': `Bearer ${ai.apiKey}` },
-      timeout: 30000
-    });
-    if (response.status < 200 || response.status >= 300) {
-      throw new Error(`获取模型失败（HTTP ${response.status}）：${xxtAiShortError(response.text)}`);
-    }
-    let parsed = null;
-    try { parsed = JSON.parse(response.text); } catch (e) { throw new Error('模型列表返回的不是 JSON，请检查 Base URL 是否正确'); }
-    const list = Array.isArray(parsed && parsed.data) ? parsed.data
-      : Array.isArray(parsed && parsed.models) ? parsed.models
-        : Array.isArray(parsed) ? parsed : [];
-    const ids = list
-      .map(item => String((item && (item.id || item.name || item.model)) || '').trim())
-      .filter(Boolean);
-    const unique = Array.from(new Set(ids)).sort((a, b) => a.localeCompare(b));
-    if (!unique.length) throw new Error('该接口没有返回可用模型（部分第三方中转需要手动填写模型名）');
-    return unique;
+    if (!xxtAiServiceToken()) return '请先在线充值 AI 次数，系统会自动创建本机账号';
+    return '';
   }
 
   function xxtAiShortError(text) {
@@ -7850,28 +7811,57 @@ label.xxt-dialog-opt {
     return raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 200);
   }
 
+  async function xxtAiPaymentProducts() {
+    const response = await xxtAiHttp({ url: XXT_AI_SERVICE_URL + '/api/pay/products', method: 'GET', timeout: 20000 });
+    if (response.status < 200 || response.status >= 300) throw new Error(xxtAiShortError(response.text));
+    let data = {};
+    try { data = JSON.parse(response.text); } catch (e) { throw new Error('商品列表返回格式异常'); }
+    return data;
+  }
+
+  async function xxtAiCreatePaymentOrder(productId, paymentType) {
+    const token = xxtAiServiceToken();
+    const headers = { 'Content-Type': 'application/json', 'X-Request-ID': xxtAiPaymentRequestId(productId, paymentType) };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const response = await xxtAiHttp({
+      url: XXT_AI_SERVICE_URL + '/api/pay/orders', method: 'POST', headers,
+      body: JSON.stringify({ product_id: productId, device_id: xxtAiDeviceId(), payment_type: paymentType }), timeout: 20000
+    });
+    if (response.status < 200 || response.status >= 300) throw new Error(xxtAiShortError(response.text));
+    try { return JSON.parse(response.text); } catch (e) { throw new Error('支付订单返回格式异常'); }
+  }
+
+  async function xxtAiPaymentOrderStatus(orderId) {
+    const token = xxtAiServiceToken();
+    if (!token) throw new Error('当前设备账号尚未创建，请先创建在线充值订单。');
+    const response = await xxtAiHttp({
+      url: XXT_AI_SERVICE_URL + '/api/pay/orders/' + encodeURIComponent(orderId), method: 'GET',
+      headers: { Authorization: 'Bearer ' + token }, timeout: 20000
+    });
+    if (response.status < 200 || response.status >= 300) throw new Error(xxtAiShortError(response.text));
+    try { return JSON.parse(response.text); } catch (e) { throw new Error('订单状态返回格式异常'); }
+  }
+
   async function xxtAiChat(messages, options = {}) {
-    const ai = (currentSettings && currentSettings.ai) || {};
-    const base = xxtNormalizeAiBaseUrl(ai.baseUrl);
-    if (!base) throw new Error('请先配置 AI 提供商的 Base URL');
-    if (!ai.apiKey) throw new Error('请先配置 AI 提供商的 API Key');
-    if (!ai.model) throw new Error('请先选择或填写模型');
+    const token = xxtAiServiceToken();
+    if (!token) throw new Error('请先在线充值 AI 次数，系统会自动创建本机账号');
     const payload = {
-      model: ai.model,
       messages,
       temperature: typeof options.temperature === 'number' ? options.temperature : 0.2,
       stream: false
     };
     const response = await xxtAiHttp({
-      url: `${base}/chat/completions`,
+      url: `${XXT_AI_SERVICE_URL}/api/ai/chat`,
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ai.apiKey}` },
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}`, 'X-Request-ID': xxtAiRequestId() },
       body: JSON.stringify(payload),
       timeout: options.timeout || 90000
     });
     if (response.status < 200 || response.status >= 300) {
       throw new Error(`AI 请求失败（HTTP ${response.status}）：${xxtAiShortError(response.text)}`);
     }
+    const creditHeader = String(response.headers || '').match(/^x-credit-remaining:\s*(\d+)\s*$/im);
+    if (creditHeader) xxtAiCreditBalance = Number(creditHeader[1]);
     let parsed = null;
     try { parsed = JSON.parse(response.text); } catch (e) { throw new Error('AI 返回的不是 JSON'); }
     const choice = parsed && Array.isArray(parsed.choices) ? parsed.choices[0] : null;
@@ -8419,255 +8409,271 @@ label.xxt-dialog-opt {
       try { xxtAiSettingsDialog.overlay.remove(); } catch (e) {}
       xxtAiSettingsDialog = null;
     }
-    const ai = normalizeAiSettings(currentSettings.ai);
     const dialog = xxtOpenDialog({
-      title: 'AI 提供商设置（OpenAI 兼容）',
+      title: 'AI 在线充值',
       render(body, close) {
-        body.innerHTML = `
-          <div style="display:grid;gap:12px;">
-            <div class="xxt-ai-channel-card">
-              <div class="xxt-ai-channel-copy">
-                <strong>还没有 API Key？</strong>
-                <small>可前往第三方 API 服务渠道购买或查看使用说明。也可以继续填写你自己的 OpenAI 兼容服务。</small>
-                <small>使用 AI 功能时，所选题目内容会发送给你配置的 AI 服务商处理。</small>
-              </div>
-              <div class="xxt-ai-channel-actions">
-                <a class="xxt-ai-channel-link" data-ai-channel-link href="${XXT_AI_CHANNEL_URL}" target="_blank" rel="noopener noreferrer">购买 / 查看说明 ↗</a>
-              </div>
-            </div>
-            <label class="xxt-dialog-label" style="display:grid;gap:5px;font-size:12px;font-weight:700;">
-              Base URL
-              <input class="xxt-dialog-input" data-ai-field="baseUrl" type="text" placeholder="https://api.openai.com/v1">
-              <small class="xxt-dialog-hint" style="font-weight:400;">填到 /v1 即可，脚本会自动拼接 /chat/completions。第三方中转地址同样适用。</small>
-            </label>
-            <label class="xxt-dialog-label" style="display:grid;gap:5px;font-size:12px;font-weight:700;">
-              API Key
-              <input class="xxt-dialog-input" data-ai-field="apiKey" type="password" placeholder="sk-…" autocomplete="off">
-              <small class="xxt-dialog-hint" style="font-weight:400;">只保存在本机浏览器，不会随题库导出。</small>
-            </label>
-            <div class="xxt-dialog-label" style="display:grid;gap:6px;font-size:12px;font-weight:700;">
-              模型
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <select class="xxt-dialog-input" data-ai-field="model" style="flex:1 1 200px;min-width:150px;"></select>
-                <button type="button" class="xxt-dialog-btn is-accent" data-ai-fetch-models style="padding:9px 14px;font:700 12px inherit;white-space:nowrap;">一键获取模型</button>
-              </div>
-              <input class="xxt-dialog-input" data-ai-field="modelManual" type="text" placeholder="手动填写模型名（如 gpt-4o-mini）">
-            </div>
-            <label class="xxt-dialog-label" style="display:grid;gap:5px;font-size:12px;font-weight:700;">
-              并发请求数
-              <input class="xxt-dialog-input" data-ai-field="concurrency" type="number" min="1" max="6" step="1" style="width:110px;">
-              <small class="xxt-dialog-hint" style="font-weight:400;">1-6，建议 2；并发过高容易被限流。</small>
-            </label>
-            <div data-ai-status class="xxt-dialog-hint" style="min-height:20px;font-size:11px;line-height:1.6;"></div>
-            <div data-ai-lasttest class="xxt-dialog-hint" style="font-size:11px;line-height:1.6;"></div>
-          </div>
-          <div class="xxt-dialog-actions">
-            <button type="button" class="xxt-dialog-btn" data-ai-test>测试连接</button>
-            <button type="button" class="xxt-dialog-btn" data-ai-cancel>取消</button>
-            <button type="button" class="xxt-dialog-btn is-primary" data-ai-save>保存</button>
-          </div>`;
+        body.innerHTML = [
+          '<div style="display:grid;gap:10px;">',
+          '<div class="xxt-ai-channel-card"><div class="xxt-ai-channel-copy">',
+          '<strong>AI 云端功能为付费功能</strong>',
+          '<small>无需邮箱注册。选择套餐并完成支付后，次数会自动到账到当前设备账号。</small>',
+          '<small>题库管理、本地提取、导入导出等 AI 以外功能免费使用，不受影响。</small>',
+          '<small>账号保存在当前浏览器的脚本存储中；换设备或清除脚本数据前，请先联系作者并提供下方账号编号。</small>',
+          '<small>题目内容会发送到提取助手服务和服务端配置的模型商。服务端只记录调用状态与次数，不保存题目和回答。</small>',
+          '</div><div class="xxt-ai-channel-actions"><a class="xxt-ai-channel-link" href="https://qm.qq.com/cgi-bin/qm/qr?k=eaD75euXXiX0pi2EbBjm8gK0XpU_ahhp&amp;jump_from=webapi&amp;authKey=/IfdPa2o7YT8NAE0Y3PTws96lwWDN+a6yWyQr9c8AruYw2y+EFUt7us3T9f/6y/c" target="_blank" rel="noopener noreferrer">QQ群反馈 · 支付与售后 ↗</a></div></div>',
+          '<div class="xxt-ai-channel-card" style="display:grid;gap:8px;">',
+          '<strong style="font-size:12px;">在线充值</strong>',
+          '<div data-ai-balance class="xxt-dialog-hint" style="font-size:12px;font-weight:700;min-height:18px;">正在读取本机账号…</div>',
+          '<label class="xxt-dialog-label" style="display:grid;gap:5px;font-size:12px;font-weight:700;">选择套餐<select class="xxt-dialog-input" data-ai-product><option value="">正在读取套餐…</option></select></label>',
+          '<label class="xxt-dialog-label" style="display:grid;gap:5px;font-size:12px;font-weight:700;">支付方式<select class="xxt-dialog-input" data-ai-payment-type><option value="">正在读取支付方式…</option></select></label>',
+          '<button type="button" class="xxt-dialog-btn" data-ai-load-products hidden>重新加载套餐</button>',
+          '<button type="button" class="xxt-dialog-btn is-primary" data-ai-create-order disabled>创建订单并打开支付页</button>',
+          '<a class="xxt-dialog-btn" data-ai-pay-link href="#" target="_blank" rel="noopener noreferrer" hidden>打开支付页面</a>',
+          '<button type="button" class="xxt-dialog-btn" data-ai-order-refresh>查询订单到账</button>',
+          '<div data-ai-order-status class="xxt-dialog-hint" style="font-size:11px;line-height:1.6;"></div>',
+          '</div>',
+          '<details class="xxt-ai-channel-card" style="display:grid;gap:7px;padding:9px 10px;">',
+          '<summary style="cursor:pointer;font-size:11px;font-weight:700;">售后补发激活卡</summary>',
+          '<small>仅在在线支付不可用或客服补发时使用。兑换后次数会加到当前设备账号。</small>',
+          '<input class="xxt-dialog-input" data-ai-card type="text" autocomplete="off" placeholder="TIQU-XXXXXX-XXXXXX-XXXXXX-XXXXXX">',
+          '<button type="button" class="xxt-dialog-btn" data-ai-redeem>兑换激活卡</button>',
+          '</details>',
+          '<div data-ai-status class="xxt-dialog-hint" style="min-height:20px;font-size:11px;line-height:1.6;"></div>',
+          '</div>',
+          '<div class="xxt-dialog-actions">',
+          '<button type="button" class="xxt-dialog-btn" data-ai-refresh>刷新账号余额</button>',
+          '<button type="button" class="xxt-dialog-btn" data-ai-cancel>关闭</button>',
+          '</div>'
+        ].join('');
 
-        const baseInput = body.querySelector('[data-ai-field="baseUrl"]');
-        const keyInput = body.querySelector('[data-ai-field="apiKey"]');
-        const modelSelect = body.querySelector('[data-ai-field="model"]');
-        const modelManual = body.querySelector('[data-ai-field="modelManual"]');
-        const concurrencyInput = body.querySelector('[data-ai-field="concurrency"]');
+        const cardInput = body.querySelector('[data-ai-card]');
+        const balanceEl = body.querySelector('[data-ai-balance]');
         const statusEl = body.querySelector('[data-ai-status]');
-        const lastTestEl = body.querySelector('[data-ai-lasttest]');
-        const fetchBtn = body.querySelector('[data-ai-fetch-models]');
-        const testBtn = body.querySelector('[data-ai-test]');
-
-        baseInput.value = ai.baseUrl || '';
-        keyInput.value = ai.apiKey || '';
-        concurrencyInput.value = String(ai.concurrency || 2);
-        modelManual.value = ai.model || '';
-
-        const paintModels = (models, current) => {
-          modelSelect.innerHTML = '<option value="">（未选择）</option>' +
-            models.map(id => `<option value="${xxtEscapeAttr(id)}">${xxtEscapeHtml(id)}</option>`).join('');
-          if (current && models.includes(current)) modelSelect.value = current;
-          else if (current) modelSelect.value = '';
-        };
-        paintModels(ai.models || [], ai.model || '');
-
-        modelSelect.addEventListener('change', () => {
-          if (modelSelect.value) modelManual.value = modelSelect.value;
-        });
+        const refreshBtn = body.querySelector('[data-ai-refresh]');
+        const redeemBtn = body.querySelector('[data-ai-redeem]');
+        const productSelect = body.querySelector('[data-ai-product]');
+        const paymentTypeSelect = body.querySelector('[data-ai-payment-type]');
+        const retryProductsBtn = body.querySelector('[data-ai-load-products]');
+        const createOrderBtn = body.querySelector('[data-ai-create-order]');
+        const payLink = body.querySelector('[data-ai-pay-link]');
+        const orderRefreshBtn = body.querySelector('[data-ai-order-refresh]');
+        const orderStatusEl = body.querySelector('[data-ai-order-status]');
+        let paymentPollTimer = 0;
+        let paymentPollUntil = 0;
+        let paymentPollBusy = false;
+        payLink.style.display = 'none';
 
         const setStatus = (text, tone = 'info') => {
           statusEl.textContent = text;
-          // 三档语义色走 CSS 变量，暗色下也能跟随（--xxt-dlg-ok / --xxt-dlg-err）。
           statusEl.style.color = tone === 'err' ? 'var(--xxt-dlg-err)' : tone === 'ok' ? 'var(--xxt-dlg-ok)' : 'var(--xxt-dlg-text-soft)';
         };
-
-        // 上次连通性测试结果回显。lastTestAt/lastTestOk 存在设置里，
-        // 但历史实现从未回写——这里把测试结果落盘并在弹窗里显示。
-        // lastTestOverride：测的是“尚未保存”的表单配置时，结果只留在内存里显示，不落盘。
-        let lastTestOverride = null;
-        const paintLastTest = () => {
-          const current = lastTestOverride || normalizeAiSettings(currentSettings.ai);
-          if (lastTestEl) {
-            if (!current.lastTestAt) {
-              lastTestEl.textContent = '上次测试：未测试';
-              lastTestEl.style.color = 'var(--xxt-dlg-text-soft)';
-            } else {
-              const when = new Date(current.lastTestAt);
-              const stamp = isNaN(when.getTime()) ? current.lastTestAt : when.toLocaleString('zh-CN', { hour12: false });
-              lastTestEl.textContent = `上次测试：${current.lastTestOk ? '正常' : '失败'} · ${stamp}`;
-              lastTestEl.style.color = current.lastTestOk ? 'var(--xxt-dlg-ok)' : 'var(--xxt-dlg-err)';
-            }
-          }
-          // 测试的是表单里的临时配置，与已保存配置不同就不能当作“已验证”。
-          const form = readForm();
-          const sameAsSaved = form.baseUrl === (current.baseUrl || '')
-            && form.apiKey === (current.apiKey || '')
-            && form.model === (current.model || '');
-          return { current, sameAsSaved };
+        const stopPaymentPolling = () => {
+          if (paymentPollTimer) clearTimeout(paymentPollTimer);
+          paymentPollTimer = 0;
         };
-        // 注意：paintLastTest 内部会读 readForm()，所以首次调用与监听注册必须放在 readForm 定义之后。
-
-        const readForm = () => ({
-          baseUrl: baseInput.value.trim(),
-          apiKey: keyInput.value.trim(),
-          model: modelManual.value.trim(),
-          concurrency: Math.max(1, Math.min(6, Number(concurrencyInput.value) || 2))
-        });
-
-        paintLastTest();
-        // 表单一改，上次测试结论就不再适用于当前配置。
-        [baseInput, keyInput, modelManual, modelSelect].forEach(el => {
-          if (el) el.addEventListener('input', () => { lastTestOverride = null; paintLastTest(); });
-          if (el) el.addEventListener('change', () => { lastTestOverride = null; paintLastTest(); });
-        });
-
-        // 临时把表单值写入 currentSettings，供“获取模型/测试连接”使用；
-        // 用户点取消时会回滚，不会意外保存。
-        const withTempConfig = async action => {
-          const backup = JSON.parse(JSON.stringify(currentSettings.ai || {}));
-          currentSettings.ai = { ...normalizeAiSettings(backup), ...readForm() };
-          try { return await action(); } finally { currentSettings.ai = normalizeAiSettings(backup); }
-        };
-
-        fetchBtn.addEventListener('click', async () => {
-          const form = readForm();
-          if (!xxtNormalizeAiBaseUrl(form.baseUrl)) { setStatus('请先填写 Base URL', 'err'); baseInput.focus(); return; }
-          if (!form.apiKey) { setStatus('请先填写 API Key', 'err'); keyInput.focus(); return; }
-          fetchBtn.disabled = true;
-          const originalText = fetchBtn.textContent;
-          fetchBtn.textContent = '获取中…';
-          setStatus('正在向 /models 请求模型列表…');
-          try {
-            const models = await withTempConfig(() => xxtAiListModels());
-            ai.models = models;
-            paintModels(models, form.model || models[0]);
-            if (!form.model && models.length) modelManual.value = models[0];
-            setStatus(`已获取 ${models.length} 个模型，请从下拉框选择或在下方手动填写`, 'ok');
-          } catch (error) {
-            setStatus(`${error.message || error}`, 'err');
-          } finally {
-            fetchBtn.disabled = false;
-            fetchBtn.textContent = originalText;
-          }
-        });
-
-        testBtn.addEventListener('click', async () => {
-          const form = readForm();
-          if (!form.baseUrl || !form.apiKey || !form.model) { setStatus('测试需要 Base URL、API Key 和模型三项都填写完整', 'err'); return; }
-          testBtn.disabled = true;
-          const originalText = testBtn.textContent;
-          testBtn.textContent = '测试中…';
-          setStatus('正在发送测试请求…');
-          let testOk = false;
-          try {
-            const reply = await withTempConfig(() => xxtAiChat(
-              [{ role: 'user', content: '只回复两个字：可用' }],
-              { temperature: 0, timeout: 45000 }
-            ));
-            testOk = true;
-            setStatus(`连接正常，模型回复：${String(reply).trim().substring(0, 60)}`, 'ok');
-          } catch (error) {
-            setStatus(`连接失败：${error.message || error}`, 'err');
-          } finally {
-            testBtn.disabled = false;
-            testBtn.textContent = originalText;
-          }
-          // 回写连通性测试结果。注意：必须放在 withTempConfig 之外，否则会被它的 finally 覆盖。
-          const testedAt = new Date().toISOString();
-          const saved = normalizeAiSettings(currentSettings.ai);
-          const sameAsSaved = form.baseUrl === (saved.baseUrl || '')
-            && form.apiKey === (saved.apiKey || '')
-            && form.model === (saved.model || '');
-          if (sameAsSaved) {
-            // 测的就是已保存的配置 → 落盘。
-            const previousAi = { ...(currentSettings.ai || {}) };
-            currentSettings.ai = { ...saved, lastTestAt: testedAt, lastTestOk: testOk };
-            if (!saveSettings(currentSettings)) {
-              currentSettings.ai = previousAi;
-              showGlobalToast('测试结果未能保存（存储不可用）', 'err');
-            }
-            lastTestOverride = null;
-          } else {
-            // 测的是未保存的表单值 → 只在本次弹窗内显示，不当作“已验证”落盘。
-            lastTestOverride = { ...saved, lastTestAt: testedAt, lastTestOk: testOk };
-            setStatus((testOk ? '连接正常（当前配置尚未保存，保存后才会生效）' : '连接失败（当前配置尚未保存）'), testOk ? 'ok' : 'err');
-          }
-          paintLastTest();
-        });
-
-        const save = () => {
-          const form = readForm();
-          if (!form.baseUrl) { setStatus('请填写 Base URL', 'err'); baseInput.focus(); return; }
-          if (!form.apiKey) { setStatus('请填写 API Key', 'err'); keyInput.focus(); return; }
-          if (!form.model) { setStatus('请选择或手动填写模型名', 'err'); modelManual.focus(); return; }
-          const previousAi = { ...(currentSettings.ai || {}) };
-          // 保存时：测试结果只对“保存时的这份配置”有效。表单与上次测试的
-          // 配置不一致（或表单被改过）就清空，避免出现“显示已验证实际没验证”。
-          const tested = lastTestOverride || normalizeAiSettings(previousAi);
-          const lastTestStillValid = tested.lastTestAt
-            && form.baseUrl === (tested.baseUrl || '')
-            && form.apiKey === (tested.apiKey || '')
-            && form.model === (tested.model || '');
-          currentSettings.ai = {
-            baseUrl: xxtNormalizeAiBaseUrl(form.baseUrl),
-            apiKey: form.apiKey,
-            model: form.model,
-            models: Array.isArray(ai.models) && ai.models.length ? ai.models : (currentSettings.ai.models || []),
-            concurrency: form.concurrency,
-            lastTestAt: lastTestStillValid ? tested.lastTestAt : '',
-            lastTestOk: lastTestStillValid ? tested.lastTestOk : null
-          };
-          const ok = saveSettings(currentSettings);
-          if (!ok) {
-            // 写盘失败必须留在弹窗里并明确告知，不能假装成功。
-            currentSettings.ai = previousAi;
-            const info = describeSettingsStorage();
-            const lines = [
-              '保存失败：' + (settingsSaveError || '浏览器存储不可用'),
-              '当前占用：设置 ' + Math.round(info.settingsBytes / 1024) + ' KB，历史 ' + Math.round(info.historyBytes / 1024) + ' KB',
-              '可先到“历史记录”里删除旧条目，或用浏览器设置清理本站数据后重试。'
-            ];
-            setStatus(lines.join(String.fromCharCode(10)), 'err');
-            showGlobalToast('AI 设置未保存成功', 'err');
+        const refresh = async () => {
+          const token = xxtAiServiceToken();
+          if (!token) {
+            xxtAiCreditBalance = null;
+            xxtAiAccountId = '';
+            balanceEl.textContent = '首次充值后会自动创建本机账号；当前尚未充值。';
             return;
           }
-          if (typeof window.__xxt_refresh_bank_ai === 'function') window.__xxt_refresh_bank_ai();
-          close();
-          showGlobalToast('AI 设置已保存：' + currentSettings.ai.model);
+          refreshBtn.disabled = true;
+          try {
+            const response = await xxtAiHttp({
+              url: XXT_AI_SERVICE_URL + '/api/me', method: 'GET',
+              headers: { Authorization: 'Bearer ' + token }, timeout: 20000
+            });
+            if (response.status < 200 || response.status >= 300) throw new Error(xxtAiShortError(response.text));
+            const data = JSON.parse(response.text);
+            xxtAiCreditBalance = Number(data.balance) || 0;
+            xxtAiAccountId = String(data.account_id || '');
+            balanceEl.textContent = '账号 ' + (xxtAiAccountId || '本机设备') + ' · 剩余 AI 次数：' + xxtAiCreditBalance +
+              (data.expires_at ? ' · 到期 ' + data.expires_at : ' · 长期有效');
+          } catch (error) {
+            balanceEl.textContent = '暂时无法读取本机账号余额。' + (xxtAiAccountId ? ' 账号 ' + xxtAiAccountId : '');
+            setStatus(error.message || String(error), 'err');
+          } finally { refreshBtn.disabled = false; }
+        };
+        const loadProducts = async () => {
+          retryProductsBtn.disabled = true;
+          retryProductsBtn.hidden = true;
+          createOrderBtn.disabled = true;
+          productSelect.replaceChildren(new Option('正在读取套餐…', ''));
+          paymentTypeSelect.replaceChildren(new Option('正在读取支付方式…', ''));
+          try {
+            const data = await xxtAiPaymentProducts();
+            if (!data.available) throw new Error(data.message || '在线支付暂不可用');
+            if (!Array.isArray(data.products) || !data.products.length) throw new Error('目前没有上架的套餐');
+            productSelect.replaceChildren();
+            data.products.forEach(product => {
+              const option = document.createElement('option');
+              option.value = String(product.id || '');
+              option.textContent = String(product.name || 'AI 次数') + ' · ' + (Number(product.quota) || 0) + ' 次 · ¥' + String(product.price || '0.00');
+              productSelect.appendChild(option);
+            });
+            paymentTypeSelect.replaceChildren();
+            const labels = { alipay: '支付宝', wxpay: '微信支付', qqpay: 'QQ 钱包', bank: '网银', jdpay: '京东支付', paypal: 'PayPal', douyinpay: '抖音支付' };
+            (Array.isArray(data.methods) ? data.methods : []).forEach(method => {
+              const option = document.createElement('option');
+              option.value = String(method || '');
+              option.textContent = labels[method] || String(method || '');
+              paymentTypeSelect.appendChild(option);
+            });
+            if (!paymentTypeSelect.options.length) throw new Error('当前没有可用的支付方式');
+            createOrderBtn.disabled = false;
+            setStatus('选择套餐并支付；支付成功后会自动核验到账。', 'ok');
+          } catch (error) {
+            productSelect.replaceChildren(new Option('在线充值暂不可用', ''));
+            paymentTypeSelect.replaceChildren(new Option('暂无支付方式', ''));
+            retryProductsBtn.hidden = false;
+            setStatus((error.message || String(error)) + '；可通过QQ群反馈联系作者，申请售后补发激活卡。', 'err');
+          } finally {
+            retryProductsBtn.disabled = false;
+          }
+        };
+        const checkPendingPayment = async (quiet = false) => {
+          const orderId = xxtAiStorageGet(XXT_AI_PENDING_ORDER_STORAGE_KEY).trim();
+          if (!orderId) {
+            if (!quiet) setStatus('没有待查询的支付订单', 'err');
+            return 'missing';
+          }
+          const data = await xxtAiPaymentOrderStatus(orderId);
+          xxtAiCreditBalance = Number(data.balance) || 0;
+          balanceEl.textContent = '账号 ' + (xxtAiAccountId || '本机设备') + ' · 剩余 AI 次数：' + xxtAiCreditBalance +
+            (data.expires_at ? ' · 到期 ' + data.expires_at : ' · 长期有效');
+          if (data.status === 'paid') {
+            stopPaymentPolling();
+            xxtAiStorageSet(XXT_AI_PENDING_ORDER_STORAGE_KEY, '');
+            xxtAiStorageSet(XXT_AI_PAYMENT_REQUEST_STORAGE_KEY, '');
+            orderStatusEl.textContent = '订单已到账：' + (Number(data.quota) || 0) + ' 次，当前余额 ' + xxtAiCreditBalance + ' 次。';
+            setStatus('支付成功，AI 次数已自动到账。', 'ok');
+            if (typeof window.__xxt_refresh_bank_ai === 'function') window.__xxt_refresh_bank_ai();
+            return 'paid';
+          }
+          orderStatusEl.textContent = quiet ? '支付页已打开，付款后会自动核验到账。' : '订单仍待支付或回调确认中，请稍后再查。';
+          if (!quiet) setStatus('暂未查到到账记录，请确认支付完成后稍等片刻。');
+          return 'pending';
+        };
+        const schedulePaymentPolling = () => {
+          stopPaymentPolling();
+          if (!body.isConnected || !xxtAiServiceToken() || !xxtAiStorageGet(XXT_AI_PENDING_ORDER_STORAGE_KEY).trim()) return;
+          if (Date.now() >= paymentPollUntil) {
+            setStatus('自动核验已暂停，可点“查询订单到账”手动更新。');
+            return;
+          }
+          paymentPollTimer = setTimeout(async () => {
+            if (!body.isConnected) return;
+            if (paymentPollBusy) { schedulePaymentPolling(); return; }
+            paymentPollBusy = true;
+            let paid = false;
+            try { paid = (await checkPendingPayment(true)) === 'paid'; }
+            catch (error) {
+              if (Date.now() >= paymentPollUntil) setStatus('自动核验暂时失败，可点“查询订单到账”重试。');
+            } finally { paymentPollBusy = false; }
+            if (!paid) schedulePaymentPolling();
+          }, 4500);
+        };
+        const startPaymentPolling = () => {
+          paymentPollUntil = Date.now() + 5 * 60 * 1000;
+          schedulePaymentPolling();
         };
 
-        // 打开时即回显当前配置状态，避免“以为保存了其实没有”的错觉。
-        const info = describeSettingsStorage();
-        if (info.error) {
-          setStatus('上次保存失败：' + info.error, 'err');
-        } else if (ai.baseUrl && ai.apiKey && ai.model) {
-          setStatus(`当前已配置：${xxtNormalizeAiBaseUrl(ai.baseUrl)} · ${ai.model}`, 'ok');
-        } else {
-          setStatus('尚未配置：填完三项后点“保存”才会生效', 'info');
-        }
-
-        body.querySelector('[data-ai-save]').addEventListener('click', save);
+        createOrderBtn.addEventListener('click', async () => {
+          const productId = productSelect.value;
+          const paymentType = paymentTypeSelect.value;
+          if (!productId || !paymentType) { setStatus('请先选择套餐和支付方式。', 'err'); return; }
+          // 必须在点击事件同步阶段打开标签页，避免异步建单后被浏览器拦截。
+          const paymentTab = window.open('about:blank', '_blank');
+          if (paymentTab) {
+            try {
+              paymentTab.document.write('<!doctype html><meta charset="utf-8"><title>正在准备支付</title><body style="font:15px system-ui;padding:36px;color:#31364a">订单创建中，支付页面马上打开…</body>');
+              paymentTab.document.close();
+            } catch (e) {}
+          }
+          createOrderBtn.disabled = true;
+          payLink.hidden = true;
+          payLink.style.display = 'none';
+          orderStatusEl.textContent = '正在创建订单…';
+          try {
+            const data = await xxtAiCreatePaymentOrder(productId, paymentType);
+            if (data.service_token && !xxtAiStorageSet(XXT_AI_TOKEN_STORAGE_KEY, data.service_token)) {
+              throw new Error('订单已创建，但本机账号无法保存。请检查脚本存储权限后联系作者。');
+            }
+            if (!xxtAiServiceToken()) throw new Error('订单已创建，但没有收到本机账号凭据；暂勿重复下单，请联系作者。');
+            if (data.account_id) xxtAiAccountId = String(data.account_id);
+            balanceEl.textContent = '账号 ' + (xxtAiAccountId || '本机设备') + ' · 订单已创建，支付后次数自动到账。';
+            const checkout = new URL(String(data.checkout_url || ''), XXT_AI_SERVICE_URL);
+            const serviceOrigin = new URL(XXT_AI_SERVICE_URL).origin;
+            if (checkout.origin !== serviceOrigin || !checkout.pathname.startsWith('/pay/checkout/')) throw new Error('支付链接校验失败');
+            if (!data.order_id || !xxtAiStorageSet(XXT_AI_PENDING_ORDER_STORAGE_KEY, String(data.order_id))) {
+              throw new Error('订单已创建，但无法保存订单编号。请勿重复下单，稍后重试或联系作者。');
+            }
+            if (paymentTab && !paymentTab.closed) {
+              try { paymentTab.opener = null; paymentTab.location.replace(checkout.href); }
+              catch (e) { try { paymentTab.close(); } catch (closeError) {} }
+            }
+            payLink.href = checkout.href;
+            payLink.textContent = (paymentTab ? '重新打开支付页面（¥' : '打开支付页面（¥') + String(data.price || '0.00') + '）';
+            payLink.hidden = false;
+            payLink.style.display = 'inline-flex';
+            orderStatusEl.textContent = paymentTab ? '订单已创建，支付页已自动打开；成功付款后本机余额自动更新。' : '订单已创建，但浏览器拦截了弹窗，请点击下方支付链接。';
+            setStatus(paymentTab ? '订单已创建，正在新标签页打开支付。' : '订单已创建，请点“打开支付页面”继续。', 'ok');
+            startPaymentPolling();
+          } catch (error) {
+            if (paymentTab && !paymentTab.closed) { try { paymentTab.close(); } catch (e) {} }
+            orderStatusEl.textContent = '';
+            setStatus(error.message || String(error), 'err');
+          } finally { createOrderBtn.disabled = !productSelect.value || !paymentTypeSelect.value; }
+        });
+        retryProductsBtn.addEventListener('click', loadProducts);
+        orderRefreshBtn.addEventListener('click', async () => {
+          orderRefreshBtn.disabled = true;
+          try { await checkPendingPayment(false); }
+          catch (error) { setStatus(error.message || String(error), 'err'); }
+          finally { orderRefreshBtn.disabled = false; }
+        });
+        refreshBtn.addEventListener('click', refresh);
+        redeemBtn.addEventListener('click', async () => {
+          const cardCode = cardInput.value.trim();
+          if (!cardCode) { setStatus('请先填写客服补发的激活卡。', 'err'); cardInput.focus(); return; }
+          redeemBtn.disabled = true;
+          setStatus('正在兑换售后补发激活卡…');
+          try {
+            const token = xxtAiServiceToken();
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers.Authorization = 'Bearer ' + token;
+            const response = await xxtAiHttp({
+              url: XXT_AI_SERVICE_URL + '/api/redeem', method: 'POST', headers,
+              body: JSON.stringify({ card_code: cardCode, device_id: xxtAiDeviceId() }), timeout: 20000
+            });
+            if (response.status < 200 || response.status >= 300) throw new Error(xxtAiShortError(response.text));
+            const data = JSON.parse(response.text);
+            if (data.service_token && !xxtAiStorageSet(XXT_AI_TOKEN_STORAGE_KEY, data.service_token)) {
+              throw new Error('激活成功，但本机无法保存账号。请检查脚本存储权限后联系作者。');
+            }
+            if (data.account_id) xxtAiAccountId = String(data.account_id);
+            cardInput.value = '';
+            xxtAiCreditBalance = Number(data.balance) || 0;
+            balanceEl.textContent = '账号 ' + (xxtAiAccountId || '本机设备') + ' · 剩余 AI 次数：' + xxtAiCreditBalance +
+              (data.expires_at ? ' · 到期 ' + data.expires_at : ' · 长期有效');
+            setStatus(data.already_redeemed ? '本机已兑换过这张卡，账号状态已恢复。' : '售后补发激活卡兑换成功，次数已到账。', 'ok');
+            if (typeof window.__xxt_refresh_bank_ai === 'function') window.__xxt_refresh_bank_ai();
+          } catch (error) {
+            setStatus(error.message || String(error), 'err');
+          } finally { redeemBtn.disabled = false; }
+        });
         body.querySelector('[data-ai-cancel]').addEventListener('click', close);
-        setTimeout(() => baseInput.focus(), 0);
+        setTimeout(() => {
+          refresh();
+          loadProducts();
+          const pendingOrder = xxtAiStorageGet(XXT_AI_PENDING_ORDER_STORAGE_KEY).trim();
+          if (pendingOrder && xxtAiServiceToken()) {
+            orderStatusEl.textContent = '检测到未完成订单，正在自动核验到账…';
+            startPaymentPolling();
+          }
+        }, 0);
       }
     });
     xxtAiSettingsDialog = dialog;
@@ -13813,7 +13819,7 @@ label.xxt-dialog-opt {
   // 脚本版本号（与文件头 @version 保持一致）。面板标题区会显示，
   // 方便用户截图求助时你一眼能看出对方跑的是哪个版本。
   // 修改时必须与头部 @version 同步（.test/batch-de.test.js 有断言）。
-  const XXT_SCRIPT_VERSION = '2.2.1';
+  const XXT_SCRIPT_VERSION = '2.2.2';
 
   // XXT_PANEL_HTML：createPanel 里用到的静态 HTML 骨架。
   // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
@@ -13827,7 +13833,7 @@ label.xxt-dialog-opt {
           <span class="xxt-version" id="xxt-version" title="当前脚本版本">v${XXT_SCRIPT_VERSION}</span>
         </div>
         <div class="xxt-header-tools">
-          <span class="xxt-author-qq" title="作者 QQ：3975741474" aria-label="作者 QQ：3975741474">作者 QQ：3975741474</span>
+          <a class="xxt-author-group" title="加入星夜提取工具 QQ 群反馈" aria-label="加入星夜提取工具 QQ 群反馈" target="_blank" rel="noopener noreferrer" href="https://qm.qq.com/cgi-bin/qm/qr?k=eaD75euXXiX0pi2EbBjm8gK0XpU_ahhp&amp;jump_from=webapi&amp;authKey=/IfdPa2o7YT8NAE0Y3PTws96lwWDN+a6yWyQr9c8AruYw2y+EFUt7us3T9f/6y/c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/></svg><span>QQ群反馈</span></a>
           <button class="xxt-collapse-btn" id="xxt-collapseBtn" title="最小化面板" aria-label="最小化面板" aria-expanded="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
           </button>
@@ -13851,23 +13857,7 @@ label.xxt-dialog-opt {
           <span class="xxt-bank-entry-copy"><strong>历史导出记录<em id="xxt-history-count" class="xxt-history-entry-count">0</em></strong><small>重新下载、搜索或清理以前的导出</small></span>
           <span class="xxt-bank-entry-arrow" aria-hidden="true"></span>
         </button>
-        <section class="xxt-tiku-promo" aria-label="星夜 API 渠道广告位">
-          <div class="xxt-tiku-promo-row">
-            <div class="xxt-tiku-promo-top">
-              <span class="xxt-tiku-promo-icon" aria-hidden="true">✦</span>
-              <span class="xxt-tiku-promo-copy">
-                <span class="xxt-tiku-promo-line">
-                  <span class="xxt-tiku-promo-title">星夜 API · OpenAI 兼容接口</span>
-                  <span class="xxt-tiku-promo-ad">广告</span>
-                </span>
-                <small>第三方 API 服务；也可以继续使用自己的服务商</small>
-              </span>
-            </div>
-            <div class="xxt-tiku-promo-actions">
-              <a class="xxt-tiku-promo-link" href="${XXT_AI_CHANNEL_URL}" target="_blank" rel="noopener noreferrer" title="在新标签页打开星夜 API">购买 / 查看说明<i>↗</i></a>
-            </div>
-          </div>
-        </section>
+
         <div class="xxt-primary-actions">
           <button id="xxt-btnExtract" class="xxt-btn xxt-btn-extract">提取本页</button>
           <button id="xxt-btnBatchExtract" class="xxt-btn-batch" type="button" title="选择章节，批量提取其中的测验题目">批量提取章节测验</button>
@@ -14019,8 +14009,8 @@ label.xxt-dialog-opt {
           <span class="xxt-setting-value" id="xxt-pacing-info">—</span>
         </div>
         <div class="xxt-setting-row">
-          <span class="xxt-setting-label">AI 提供商</span>
-          <button type="button" id="xxt-ai-settings-btn" class="xxt-ai-open-btn">配置 OpenAI 兼容接口</button>
+          <span class="xxt-setting-label">AI 服务与次数</span>
+          <button type="button" id="xxt-ai-settings-btn" class="xxt-ai-open-btn">激活与查询次数</button>
         </div>
         <div class="xxt-setting-row">
           <span class="xxt-setting-label">问题反馈</span>
@@ -15802,7 +15792,7 @@ label.xxt-dialog-opt {
     });
     updatePacingUI();
 
-    // AI 提供商设置入口（题库区的补答案/纠错审核依赖它）。
+    // AI 服务和激活卡入口（题库区的补答案/纠错审核依赖它）。
     const aiSettingsBtn = modal.querySelector('#xxt-ai-settings-btn');
     if (aiSettingsBtn) {
       aiSettingsBtn.addEventListener('click', () => { openAiSettings(); });
@@ -16551,9 +16541,7 @@ label.xxt-dialog-opt {
         environment: { browser: browserMatch.filter(Boolean).join(' '), siteOrigin },
         configuration: {
           batchPacing: currentBatchProfile().label,
-          aiBaseUrlConfigured: !!normalizeAiSettings(currentSettings.ai).baseUrl,
-          aiApiKeyConfigured: !!normalizeAiSettings(currentSettings.ai).apiKey,
-          aiModelConfigured: !!normalizeAiSettings(currentSettings.ai).model
+          aiServiceActivated: xxtAiConfigReady()
         },
         batch: run ? {
           status: run.running ? 'running' : run.stopped ? 'paused' : 'finished',
@@ -18539,6 +18527,44 @@ label.xxt-dialog-opt {
           </div>
         </div>
         <div class="xxt-bank-body">
+          <div class="xxt-bank-ai" id="xxt-bank-ai">
+            <div class="xxt-bank-ai-account" role="status" aria-live="polite">
+              <div class="xxt-bank-ai-account-copy">
+                <strong class="xxt-bank-ai-account-title" id="xxt-bank-ai-account-title">AI 云端功能需在线充值</strong>
+                <span class="xxt-bank-ai-account-message" id="xxt-bank-ai-account-message">无需邮箱；在线充值后 AI 次数自动到账。题库、提取、导入导出等其他功能免费。</span>
+              </div>
+              <button class="xxt-bank-btn xxt-bank-ai-account-button" type="button" id="xxt-bank-ai-account-button">在线充值 AI 次数</button>
+            </div>
+            <details class="xxt-bank-ai-tools" id="xxt-bank-ai-tools">
+              <summary>
+                <span class="xxt-bank-ai-title">✦ AI 题目处理</span>
+                <span class="xxt-bank-ai-state" id="xxt-bank-ai-state"></span>
+                <i class="xxt-bank-ai-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="xxt-bank-ai-panel">
+                <div class="xxt-bank-ai-actions" id="xxt-bank-ai-actions">
+                  <select class="xxt-bank-ai-mode" id="xxt-bank-ai-mode" aria-label="选择 AI 处理任务">
+                    <option value="fill-missing">补充无答案题</option>
+                    <option value="fill-explanation">补全缺失解析</option>
+                    <option value="classify">审核归类待定题型</option>
+                    <option value="review-all">审核全部题目（会覆盖已有答案）</option>
+                    <option value="fix-selected">仅处理勾选题</option>
+                  </select>
+                  <button type="button" data-ai-action="run-selected">开始处理</button>
+                  <button type="button" data-ai-action="stop" hidden disabled>停止</button>
+                </div>
+                <details class="xxt-bank-ai-more">
+                  <summary>更多工具</summary>
+                  <div class="xxt-bank-ai-more-actions">
+                    <button type="button" data-ai-action="undo" class="xxt-bank-ai-undo" hidden disabled>撤销上次 AI 操作</button>
+                    <button type="button" data-ai-action="review-queue" title="查看需要人工确认的低置信度答案">待审核列表</button>
+                  </div>
+                </details>
+                <div class="xxt-bank-ai-progress" id="xxt-bank-ai-progress" hidden></div>
+                <div class="xxt-bank-ai-bar" id="xxt-bank-ai-bar" hidden><i></i></div>
+              </div>
+            </details>
+          </div>
           <div class="xxt-bank-toolbar">
             <div class="xxt-bank-tool-group">
               <button class="xxt-bank-btn xxt-bank-btn-primary" id="xxt-bank-save-current">存入当前题目</button>
@@ -18590,28 +18616,6 @@ label.xxt-dialog-opt {
               </select>
             </div>
           </div>
-          <details class="xxt-bank-ai" id="xxt-bank-ai">
-            <summary>
-              <span class="xxt-bank-ai-title">✦ AI 补答案 / 纠错审核</span>
-              <span class="xxt-bank-ai-state" id="xxt-bank-ai-state"></span>
-              <i class="xxt-bank-ai-chevron" aria-hidden="true"></i>
-            </summary>
-            <div class="xxt-bank-ai-panel">
-              <div class="xxt-bank-ai-actions" id="xxt-bank-ai-actions">
-                <button type="button" data-ai-action="fill-missing">一键补充无答案题</button>
-                <button type="button" data-ai-action="fill-explanation">一键补全解析</button>
-                <button type="button" data-ai-action="classify">AI 审核归类待定题型</button>
-                <button type="button" data-ai-action="review-all">一键审核全部题目</button>
-                <button type="button" data-ai-action="fix-selected">处理勾选题目</button>
-                <button type="button" data-ai-action="stop" disabled>停止</button>
-                <button type="button" data-ai-action="undo" class="xxt-bank-ai-undo" disabled>↶ 撤销上次 AI 操作</button>
-                <button type="button" data-ai-action="review-queue" title="列出所有待人工确认的低置信度答案">待审核列表</button>
-                <button type="button" data-ai-action="settings">AI 设置</button>
-              </div>
-              <div class="xxt-bank-ai-progress" id="xxt-bank-ai-progress" hidden></div>
-              <div class="xxt-bank-ai-bar" id="xxt-bank-ai-bar" hidden><i></i></div>
-            </div>
-          </details>
           <div class="xxt-bank-selectbar">
             <span class="xxt-bank-filter-count" id="xxt-bank-filter-count"></span>
             <div class="xxt-bank-selectbar-actions">
@@ -18672,6 +18676,9 @@ label.xxt-dialog-opt {
     const bankBulkDeleteButton = bankModal.querySelector('#xxt-bank-bulk-delete');
     const bankFilterCount = bankModal.querySelector('#xxt-bank-filter-count');
     const bankAiState = bankModal.querySelector('#xxt-bank-ai-state');
+    const bankAiAccountTitle = bankModal.querySelector('#xxt-bank-ai-account-title');
+    const bankAiAccountMessage = bankModal.querySelector('#xxt-bank-ai-account-message');
+    const bankAiAccountButton = bankModal.querySelector('#xxt-bank-ai-account-button');
     const bankAiProgress = bankModal.querySelector('#xxt-bank-ai-progress');
     const bankAiBar = bankModal.querySelector('#xxt-bank-ai-bar');
     const BANK_PAGE_SIZE = 20;
@@ -19172,15 +19179,30 @@ label.xxt-dialog-opt {
 
     function renderBankAiState() {
       if (!bankAiState) return;
-      const ai = (currentSettings && currentSettings.ai) || {};
+      if (!xxtAiConfigReady()) {
+        bankAiAccountTitle.textContent = 'AI 云端功能为付费功能';
+        bankAiAccountMessage.textContent = '无需邮箱注册；在线充值后会自动创建本机账号。题库管理、提取、导入导出等其他功能免费。';
+        bankAiAccountButton.textContent = '在线充值 AI 次数';
+      } else if (Number.isFinite(xxtAiCreditBalance) && xxtAiCreditBalance <= 0) {
+        bankAiAccountTitle.textContent = 'AI 次数已用完';
+        bankAiAccountMessage.textContent = `本机账号${xxtAiAccountId ? ' ' + xxtAiAccountId : ''}余额为 0。在线充值后自动到账；其他功能仍可免费使用。`;
+        bankAiAccountButton.textContent = '在线充值';
+      } else if (Number.isFinite(xxtAiCreditBalance)) {
+        bankAiAccountTitle.textContent = '本机 AI 账号已就绪';
+        bankAiAccountMessage.textContent = `${xxtAiAccountId ? '账号 ' + xxtAiAccountId + ' · ' : ''}剩余 ${xxtAiCreditBalance} 次。支付成功自动到账；换设备或清除脚本数据前请先联系客服。`;
+        bankAiAccountButton.textContent = '在线充值';
+      } else {
+        bankAiAccountTitle.textContent = '本机 AI 账号已保存';
+        bankAiAccountMessage.textContent = '可查看余额或在线充值。支付成功后自动到账；题库、提取和导入导出等其他功能免费。';
+        bankAiAccountButton.textContent = '在线充值';
+      }
       if (bankAiRun.running) {
         bankAiState.textContent = `处理中 ${bankAiRun.done} / ${bankAiRun.total}`;
       } else if (!xxtAiConfigReady()) {
-        bankAiState.textContent = '尚未配置';
+        bankAiState.textContent = '在线充值后可用';
       } else {
-        const model = ai.model || '未选模型';
         const missing = collectBankRows().filter(row => !row.hasAnswer).length;
-        bankAiState.textContent = `${model} · 无答案 ${missing} 题`;
+        bankAiState.textContent = `余额 ${Number.isFinite(xxtAiCreditBalance) ? xxtAiCreditBalance : '…'} 次 · 无答案 ${missing} 题`;
       }
       const actions = bankModal.querySelector('#xxt-bank-ai-actions');
       if (actions) {
@@ -19189,9 +19211,11 @@ label.xxt-dialog-opt {
           const action = button.dataset.aiAction;
           if (action === 'stop') {
             button.disabled = !bankAiRun.running;
+            button.hidden = !bankAiRun.running;
           } else if (action === 'undo') {
             // 撤销按钮：有快照且不在运行中才可用，文案带上影响题数。
             button.disabled = bankAiRun.running || !undoCount;
+            button.hidden = !undoCount;
             button.textContent = undoCount
               ? `↶ 撤销上次 AI 操作（影响 ${undoCount} 题）`
               : '↶ 撤销上次 AI 操作';
@@ -19202,9 +19226,38 @@ label.xxt-dialog-opt {
             button.disabled = bankAiRun.running;
           }
         });
+        const modeSelect = bankModal.querySelector('#xxt-bank-ai-mode');
+        if (modeSelect) modeSelect.disabled = bankAiRun.running;
       }
       if (bankAiProgress) bankAiProgress.hidden = !bankAiRun.total;
       if (bankAiBar) bankAiBar.hidden = !bankAiRun.total;
+    }
+
+    async function refreshBankAiAccountStatus() {
+      const token = xxtAiServiceToken();
+      if (!token) {
+        xxtAiCreditBalance = null;
+        xxtAiAccountId = '';
+        renderBankAiState();
+        return;
+      }
+      try {
+        const response = await xxtAiHttp({
+          url: XXT_AI_SERVICE_URL + '/api/me', method: 'GET',
+          headers: { Authorization: 'Bearer ' + token }, timeout: 15000
+        });
+        if (response.status < 200 || response.status >= 300) {
+          if (response.status === 401) {
+            xxtAiCreditBalance = null;
+            xxtAiAccountId = '';
+          }
+          throw new Error(xxtAiShortError(response.text));
+        }
+        const data = JSON.parse(response.text);
+        xxtAiAccountId = String(data.account_id || '');
+        xxtAiCreditBalance = Number(data.balance) || 0;
+      } catch (e) { /* 保留缓存余额；网络恢复后可再打开充值弹窗刷新 */ }
+      renderBankAiState();
     }
 
     function setBankAiProgress(text, ratio) {
@@ -20550,7 +20603,11 @@ label.xxt-dialog-opt {
       const button = event.target.closest('button[data-ai-action]');
       if (!button) return;
       const action = button.dataset.aiAction;
-      if (action === 'settings') { openAiSettings(); return; }
+      if (action === 'run-selected') {
+        const mode = bankModal.querySelector('#xxt-bank-ai-mode').value;
+        runBankAiBatch(mode);
+        return;
+      }
       if (action === 'stop') {
         bankAiRun.stopped = true;
         setBankAiProgress(`${bankAiRun.done} / ${bankAiRun.total} · 正在停止，已完成的结果会保留…`, bankAiRun.total ? bankAiRun.done / bankAiRun.total : 0);
@@ -20559,14 +20616,10 @@ label.xxt-dialog-opt {
       }
       if (action === 'undo') { handleBankAiUndo(); return; }
       if (action === 'review-queue') { openBankReviewQueue(); return; }
-      if (action === 'fill-missing') runBankAiBatch('fill-missing');
-      else if (action === 'fill-explanation') runBankAiBatch('fill-explanation');
-      else if (action === 'classify') runBankAiBatch('classify');
-      else if (action === 'review-all') runBankAiBatch('review-all');
-      else if (action === 'fix-selected') runBankAiBatch('fix-selected');
     });
+    bankAiAccountButton.addEventListener('click', () => openAiSettings());
     // 供 AI 设置弹窗保存后刷新题库状态。
-    window.__xxt_refresh_bank_ai = () => { try { renderBankAiState(); } catch (e) {} };
+    window.__xxt_refresh_bank_ai = () => { try { refreshBankAiAccountStatus(); } catch (e) { renderBankAiState(); } };
 
     bankSearchInput.addEventListener('input', () => { bankSearchText = bankSearchInput.value; bankCurrentPage = 1; renderBankList(); });
     bankModal.querySelector('#xxt-bank-search-btn').addEventListener('click', () => { bankSearchText = bankSearchInput.value; bankCurrentPage = 1; renderBankList(); });
@@ -20684,7 +20737,7 @@ label.xxt-dialog-opt {
       if (event.key === 'Escape' && saveBankModal.classList.contains('open')) saveBankModal.classList.remove('open');
     }, { signal: uiEventController.signal });
 
-    els.bankBtn.addEventListener('click', () => { closeBankMenu(); refreshBankModal(true); bankModal.classList.add('open'); });
+    els.bankBtn.addEventListener('click', () => { closeBankMenu(); refreshBankModal(true); bankModal.classList.add('open'); refreshBankAiAccountStatus(); });
     els.btnSaveToBank.addEventListener('click', openSaveCurrentToBankDialog);
     bankModal.querySelector('#xxt-bank-close').addEventListener('click', () => bankModal.classList.remove('open'));
     // 底部「完成并关闭」与右上角 × 等价，方便长列表滚动后直接收尾。
@@ -20963,7 +21016,7 @@ label.xxt-dialog-opt {
       if (statusEl) {
         statusEl.textContent = editorAiRun.running
           ? `处理中 ${editorAiRun.done} / ${editorAiRun.total}`
-          : (xxtAiConfigReady() ? `模型：${currentSettings.ai.model}` : '未配置 AI 提供商');
+          : (xxtAiConfigReady() ? `AI 服务已就绪${Number.isFinite(xxtAiCreditBalance) ? ' · 剩余 ' + xxtAiCreditBalance + ' 次' : ''}` : '未充值 AI 服务');
       }
       bar.querySelectorAll('button[data-editor-ai]').forEach(button => {
         button.disabled = button.dataset.editorAi === 'stop' ? !editorAiRun.running : editorAiRun.running;
