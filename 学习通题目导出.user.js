@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      2.2.2
+// @version      2.2.3
 // @run-at       document-start
 // @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -3390,6 +3390,33 @@ label.xxt-dialog-opt {
   line-height: 1.5; letter-spacing: .02em; white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+#xxt-panel .xxt-announcement-toggle { position:relative; display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border:1px solid #e2e0ec; border-radius:999px; background:#f3eeff; color:#3920bd; font-family:inherit; font-size:10px; line-height:1.2; font-weight:700; cursor:pointer; white-space:nowrap; }
+#xxt-panel .xxt-announcement-toggle::after { content:''; width:5px; height:5px; border-radius:50%; background:#5240d4; }
+#xxt-panel .xxt-announcement-toggle:hover { border-color:#c6c0ff; background:#e4dfff; }
+#xxt-panel .xxt-announcement { display:block; margin:0 0 7px; padding:7px 9px 6px; border:1px solid #e2e0ec; border-radius:10px; background:#fff; color:var(--xxt-text); box-shadow:0 1px 4px rgba(36,28,84,.045); }
+#xxt-panel .xxt-announcement[hidden] { display:none !important; }
+#xxt-panel .xxt-announcement-head { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:19px; }
+#xxt-panel .xxt-announcement-heading, #xxt-panel .xxt-announcement-head-actions { display:flex; align-items:center; gap:5px; min-width:0; }
+#xxt-panel .xxt-announcement-title { overflow:hidden; color:var(--xxt-text); font-size:11px; line-height:1.3; font-weight:800; text-overflow:ellipsis; white-space:nowrap; }
+#xxt-panel .xxt-announcement-icon { width:18px; height:18px; flex:0 0 18px; display:grid; place-items:center; border-radius:6px; background:#f3eeff; color:#3920bd; }
+#xxt-panel .xxt-announcement-icon svg { display:block; width:11px; height:11px; }
+#xxt-panel .xxt-announcement-tag { flex:0 0 auto; padding:1px 5px; border-radius:999px; background:#f0ecf9; color:#5f5c6d; font-size:8px; line-height:1.25; font-weight:700; white-space:nowrap; }
+#xxt-panel .xxt-announcement.is-maintenance .xxt-announcement-icon { background:#fff4d8; color:#a56600; }
+#xxt-panel .xxt-announcement.is-maintenance .xxt-announcement-tag { background:#fff4d8; color:#8a5700; }
+#xxt-panel .xxt-announcement.is-important .xxt-announcement-icon { background:#ffdad6; color:#93000a; }
+#xxt-panel .xxt-announcement.is-important .xxt-announcement-tag { background:#ffdad6; color:#93000a; }
+#xxt-panel .xxt-announcement-body { margin:4px 0 2px; color:var(--xxt-text-soft); font-size:10px; line-height:1.45; overflow-wrap:anywhere; }
+#xxt-panel .xxt-announcement-footer { display:flex; justify-content:flex-end; margin-top:4px; padding-top:4px; border-top:1px solid #e2e0ec; }
+#xxt-panel .xxt-announcement-footer[hidden] { display:none !important; }
+#xxt-panel .xxt-announcement-link { display:inline-flex; align-items:center; gap:3px; padding:2px 6px; border-radius:5px; background:#f3eeff; color:#3920bd; font-size:8.5px; font-weight:700; text-decoration:none; white-space:nowrap; }
+#xxt-panel .xxt-announcement-controls { display:flex; align-items:center; gap:1px; padding:1px; border:1px solid #e2e0ec; border-radius:999px; background:#f6f2fe; color:#5f5c6d; font-size:8px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+#xxt-panel .xxt-announcement-controls button, #xxt-panel .xxt-announcement-close { width:16px; height:16px; padding:0; border:0; border-radius:50%; background:transparent; color:#5f5c6d; cursor:pointer; }
+#xxt-panel .xxt-announcement-controls button { display:grid; place-items:center; }
+#xxt-panel .xxt-announcement-controls button svg { width:10px; height:10px; }
+#xxt-panel .xxt-announcement-controls button:hover, #xxt-panel .xxt-announcement-close:hover { background:#e4dfff; color:#3920bd; }
+#xxt-panel .xxt-announcement-controls button:disabled { opacity:.4; cursor:default; }
+#xxt-panel .xxt-announcement-close { display:grid; place-items:center; }
+#xxt-panel .xxt-announcement-close svg { width:10px; height:10px; }
 #xxt-panel .xxt-bank-entry {
   width: 100%; min-height: 56px; margin: 0 0 8px; padding: 9px 11px;
   border: 1px solid #ede9fe; border-radius: 14px;
@@ -5563,6 +5590,24 @@ label.xxt-dialog-opt {
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-modal-header,
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-topbar { background: #181825; border-bottom-color: var(--bk-line-soft); }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-account { border-color: rgba(167,139,250,.34); background: linear-gradient(100deg, rgba(88,28,135,.22), rgba(49,46,129,.24)); }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-toggle { border-color:#474554; background:#2e2863; color:#e4dfff; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-toggle::after { background:#c6c0ff; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement { border-color:#474554; background:#1c1b23; color:#e5e0ed; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-title { color:#e5e0ed; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-icon { background:#2e2863; color:#e4dfff; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-tag { background:#2a2932; color:#c8c4d7; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement.is-maintenance .xxt-announcement-icon,
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement.is-maintenance .xxt-announcement-tag { background:#4a3b20; color:#ffdda0; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement.is-important .xxt-announcement-icon,
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement.is-important .xxt-announcement-tag { background:#5b2727; color:#ffb4ab; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-body { color:#c8c4d7; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-footer { border-top-color:#474554; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-link { background:#2e2863; color:#e4dfff; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-controls { border-color:#474554; background:#201f27; color:#c8c4d7; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-controls button,
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-close { color:#c8c4d7; }
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-controls button:hover,
+[data-xxt-theme="dark"] #xxt-panel .xxt-announcement-close:hover { background:#443f7b; color:#e4dfff; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-account-title { color: #ddd6fe; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-account-message { color: #cdd6f4; }
 [data-xxt-theme="dark"] #xxt-bank-modal .xxt-bank-ai-account-button { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
@@ -7709,6 +7754,11 @@ label.xxt-dialog-opt {
   const XXT_AI_DEVICE_STORAGE_KEY = 'xxt_ai_device_id_v1';
   const XXT_AI_PENDING_ORDER_STORAGE_KEY = 'xxt_ai_pending_order_v1';
   const XXT_AI_PAYMENT_REQUEST_STORAGE_KEY = 'xxt_ai_payment_request_v1';
+  const XXT_ANNOUNCEMENT_DISMISSED_KEY = 'xxt_service_announcement_dismissed_v1';
+  let xxtAnnouncementItems = [];
+  let xxtAnnouncementIndex = 0;
+  let xxtAnnouncementPollTimer = null;
+  let xxtAnnouncementRotationTimer = null;
   let xxtAiCreditBalance = null;
   let xxtAiAccountId = '';
 
@@ -7788,6 +7838,97 @@ label.xxt-dialog-opt {
         .catch(error => done(reject, new Error(error && error.name === 'AbortError' ? '请求超时' : (error.message || '网络请求失败'))))
         .finally(() => clearTimeout(timer));
     });
+  }
+
+  function xxtAnnouncementDismissed() {
+    try {
+      const stored = JSON.parse(xxtAiStorageGet(XXT_ANNOUNCEMENT_DISMISSED_KEY) || '[]');
+      return Array.isArray(stored) ? stored.map(String) : (typeof stored === 'string' ? [stored] : []);
+    } catch (e) {
+      const legacy = xxtAiStorageGet(XXT_ANNOUNCEMENT_DISMISSED_KEY);
+      return legacy ? [legacy] : [];
+    }
+  }
+
+  function xxtAnnouncementRender(panel) {
+    if (!panel) return;
+    const box = panel.querySelector('#xxt-announcement');
+    const toggle = panel.querySelector('#xxt-announcement-toggle');
+    if (!box || !toggle) return;
+    const dismissed = xxtAnnouncementDismissed();
+    const visible = xxtAnnouncementItems.filter(item => !dismissed.includes(String(item.id)));
+    toggle.classList.toggle('xxt-hidden', !xxtAnnouncementItems.length);
+    if (!visible.length) { box.hidden = true; return; }
+    xxtAnnouncementIndex = ((xxtAnnouncementIndex % visible.length) + visible.length) % visible.length;
+    const announcement = visible[xxtAnnouncementIndex];
+    const title = box.querySelector('.xxt-announcement-title');
+    const body = box.querySelector('.xxt-announcement-body');
+    const tag = box.querySelector('.xxt-announcement-tag');
+    const link = box.querySelector('.xxt-announcement-link');
+    const footer = box.querySelector('.xxt-announcement-footer');
+    title.textContent = String(announcement.title || '').slice(0, 120);
+    body.textContent = String(announcement.body || '').slice(0, 800);
+    const level = ['info', 'maintenance', 'important'].includes(announcement.level) ? announcement.level : 'info';
+    box.classList.toggle('is-maintenance', level === 'maintenance');
+    box.classList.toggle('is-important', level === 'important');
+    tag.textContent = level === 'maintenance' ? '维护提醒' : level === 'important' ? '重要提醒' : '说明';
+    box.querySelector('[data-announcement-count]').textContent = `${xxtAnnouncementIndex + 1}/${visible.length}`;
+    box.querySelector('[data-announcement-prev]').disabled = visible.length < 2;
+    box.querySelector('[data-announcement-next]').disabled = visible.length < 2;
+    link.classList.add('xxt-hidden');
+    footer.hidden = true;
+    link.removeAttribute('href');
+    try {
+      const parsed = new URL(String(announcement.link || ''));
+      if (parsed.protocol === 'https:') { link.href = parsed.href; link.classList.remove('xxt-hidden'); footer.hidden = false; }
+    } catch (e) { /* invalid or absent optional link */ }
+    const move = delta => { xxtAnnouncementIndex += delta; xxtAnnouncementRender(panel); };
+    box.querySelector('[data-announcement-prev]').onclick = () => move(-1);
+    box.querySelector('[data-announcement-next]').onclick = () => move(1);
+    toggle.onclick = () => {
+      const ids = xxtAnnouncementDismissed().filter(id => id !== String(announcement.id));
+      xxtAiStorageSet(XXT_ANNOUNCEMENT_DISMISSED_KEY, JSON.stringify(ids));
+      box.hidden = false;
+      xxtAnnouncementRender(panel);
+    };
+    box.querySelector('.xxt-announcement-close').onclick = () => {
+      const ids = xxtAnnouncementDismissed();
+      if (!ids.includes(String(announcement.id))) ids.push(String(announcement.id));
+      xxtAiStorageSet(XXT_ANNOUNCEMENT_DISMISSED_KEY, JSON.stringify(ids));
+      xxtAnnouncementRender(panel);
+    };
+    box.hidden = false;
+  }
+
+  async function xxtAnnouncementRefresh() {
+    try {
+      const response = await xxtAiHttp({ url: XXT_AI_SERVICE_URL + '/api/announcement', method: 'GET', timeout: 8000 });
+      if (response.status < 200 || response.status >= 300) return;
+      const data = JSON.parse(response.text || '{}');
+      const announcements = Array.isArray(data && data.announcements) ? data.announcements.filter(item => item && item.id) : [];
+      xxtAnnouncementItems = announcements;
+      const panel = document.getElementById('xxt-panel');
+      if (panel) xxtAnnouncementRender(panel);
+    } catch (e) { /* 公告不可用时静默跳过，不影响面板操作 */ }
+  }
+
+  function xxtAnnouncementStart(panel) {
+    if (panel) panel.querySelector('#xxt-announcement-toggle')?.classList.add('xxt-hidden');
+    void xxtAnnouncementRefresh();
+    if (!xxtAnnouncementRotationTimer) {
+      xxtAnnouncementRotationTimer = setInterval(() => {
+        const currentPanel = document.getElementById('xxt-panel');
+        const box = currentPanel && currentPanel.querySelector('#xxt-announcement');
+        if (document.hidden || !box || box.hidden || box.matches(':hover') || box.contains(document.activeElement)) return;
+        xxtAnnouncementIndex++;
+        xxtAnnouncementRender(currentPanel);
+      }, 8000);
+    }
+    if (!xxtAnnouncementPollTimer) {
+      xxtAnnouncementPollTimer = setInterval(() => {
+        if (!document.hidden && document.getElementById('xxt-panel')) void xxtAnnouncementRefresh();
+      }, 5 * 60 * 1000);
+    }
   }
 
   function xxtAiConfigReady() {
@@ -13819,7 +13960,7 @@ label.xxt-dialog-opt {
   // 脚本版本号（与文件头 @version 保持一致）。面板标题区会显示，
   // 方便用户截图求助时你一眼能看出对方跑的是哪个版本。
   // 修改时必须与头部 @version 同步（.test/batch-de.test.js 有断言）。
-  const XXT_SCRIPT_VERSION = '2.2.2';
+  const XXT_SCRIPT_VERSION = '2.2.3';
 
   // XXT_PANEL_HTML：createPanel 里用到的静态 HTML 骨架。
   // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
@@ -13833,6 +13974,7 @@ label.xxt-dialog-opt {
           <span class="xxt-version" id="xxt-version" title="当前脚本版本">v${XXT_SCRIPT_VERSION}</span>
         </div>
         <div class="xxt-header-tools">
+          <button class="xxt-announcement-toggle xxt-hidden" id="xxt-announcement-toggle" type="button" aria-label="查看服务公告">公告</button>
           <a class="xxt-author-group" title="加入星夜提取工具 QQ 群反馈" aria-label="加入星夜提取工具 QQ 群反馈" target="_blank" rel="noopener noreferrer" href="https://qm.qq.com/cgi-bin/qm/qr?k=eaD75euXXiX0pi2EbBjm8gK0XpU_ahhp&amp;jump_from=webapi&amp;authKey=/IfdPa2o7YT8NAE0Y3PTws96lwWDN+a6yWyQr9c8AruYw2y+EFUt7us3T9f/6y/c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/></svg><span>QQ群反馈</span></a>
           <button class="xxt-collapse-btn" id="xxt-collapseBtn" title="最小化面板" aria-label="最小化面板" aria-expanded="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
@@ -13843,6 +13985,23 @@ label.xxt-dialog-opt {
         </div>
       </div>
       <div class="xxt-scroll">
+        <section id="xxt-announcement" class="xxt-announcement" hidden aria-label="系统公告" aria-live="polite">
+          <header class="xxt-announcement-head">
+            <div class="xxt-announcement-heading">
+              <span class="xxt-announcement-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5-5 18-4-8-9-5Z"/><path d="m12 16 4-5"/></svg></span>
+              <strong class="xxt-announcement-title"></strong>
+              <span class="xxt-announcement-tag"></span>
+            </div>
+            <div class="xxt-announcement-head-actions">
+              <div class="xxt-announcement-controls"><button type="button" data-announcement-prev aria-label="上一条公告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><span data-announcement-count>1/1</span><button type="button" data-announcement-next aria-label="下一条公告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div>
+              <button class="xxt-announcement-close" type="button" aria-label="关闭当前公告" title="关闭当前公告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+            </div>
+          </header>
+          <p class="xxt-announcement-body"></p>
+          <footer class="xxt-announcement-footer">
+            <a class="xxt-announcement-link xxt-hidden" target="_blank" rel="noopener noreferrer">查看详情 <span aria-hidden="true">↗</span></a>
+          </footer>
+        </section>
         <button id="xxt-bankBtn" class="xxt-bank-entry" type="button" title="打开题库区">
           <span class="xxt-bank-entry-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.3v12.4"/><path d="M12 6.3C10.8 5.5 9.3 5 7.5 5S4.2 5.5 3 6.3v12.4C4.2 18 5.8 18 7.5 18s3.3.5 4.5 1.3"/><path d="M12 6.3C13.2 5.5 14.8 5 16.5 5S19.8 5.5 21 6.3v12.4c-1.2-.8-2.8-1.3-4.5-1.3s-3.3.5-4.5 1.3"/></svg>
@@ -15533,6 +15692,7 @@ label.xxt-dialog-opt {
     panel.classList.add('xxt-own-ui');
     panel.innerHTML = XXT_PANEL_HTML;
     document.body.appendChild(panel);
+    xxtAnnouncementStart(panel);
 
     // ===== 最小化悬浮球 =====
     // 收起后整个面板隐藏，由右上角这颗球接管。球体本身可拖（位置存 settings），

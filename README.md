@@ -10,7 +10,7 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-2.2.2-7c3aed.svg" alt="Version 2.2.2"></a>
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-2.2.3-7c3aed.svg" alt="Version 2.2.3"></a>
 <img src="https://img.shields.io/badge/lines-22380-6366f1.svg" alt="22380 lines">
 <img src="https://img.shields.io/badge/assertions-1774-059669.svg" alt="1774 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
@@ -314,6 +314,7 @@ AI 补答案、补解析和审核由提取助手的云端服务提供。首次�
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [2.2.3](./CHANGELOG.md#223) | 新增 | 面板内服务公告、多条轮播、手动切换和关闭 |
 | [2.2.2](./CHANGELOG.md#222) | 改进 | AI 在线充值与匿名账号、AI 操作整合、QQ群反馈入口 |
 | [2.2.1](./CHANGELOG.md#221) | 改进 | 星夜题库广告改为星夜 API 入口，移除 AI 图文教程 |
 | [2.2.0](./CHANGELOG.md#220) | 改进 | AI 设置内置可展开图文教程，截图按需加载并提供文字说明兜底 |
