@@ -2,9 +2,9 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      2.2.3
+// @version      2.2.4
 // @run-at       document-start
-// @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按课程任务点自动逐个提取章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
+// @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按官方课程列表静默批量提取作业和章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
 // @icon         http://pan-yz.chaoxing.com/favicon.ico
 // @match        *://*.chaoxing.com/*
@@ -3474,7 +3474,8 @@ label.xxt-dialog-opt {
 }
 #xxt-panel .xxt-bank-entry:hover .xxt-bank-entry-arrow { color: #8b5cf6; transform: translateX(2px); }
 /* ===== 主操作按钮（提取本页 / 批量提取章节测验） ===== */
-#xxt-panel .xxt-primary-actions { display:grid; grid-template-columns:2fr 3fr; gap:7px; margin:0 0 8px; }
+#xxt-panel .xxt-primary-actions { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:0 0 8px; }
+#xxt-panel .xxt-primary-actions #xxt-btnExtract { grid-column:1 / -1; }
 #xxt-panel .xxt-btn-extract {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   width: 100%; min-height: 40px; padding: 0 8px; border: none;
@@ -13960,7 +13961,7 @@ label.xxt-dialog-opt {
   // 脚本版本号（与文件头 @version 保持一致）。面板标题区会显示，
   // 方便用户截图求助时你一眼能看出对方跑的是哪个版本。
   // 修改时必须与头部 @version 同步（.test/batch-de.test.js 有断言）。
-  const XXT_SCRIPT_VERSION = '2.2.3';
+  const XXT_SCRIPT_VERSION = '2.2.4';
 
   // XXT_PANEL_HTML：createPanel 里用到的静态 HTML 骨架。
   // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
@@ -14020,6 +14021,7 @@ label.xxt-dialog-opt {
         <div class="xxt-primary-actions">
           <button id="xxt-btnExtract" class="xxt-btn xxt-btn-extract">提取本页</button>
           <button id="xxt-btnBatchExtract" class="xxt-btn-batch" type="button" title="选择章节，批量提取其中的测验题目">批量提取章节测验</button>
+          <button id="xxt-btnBatchHomework" class="xxt-btn-batch" type="button" title="选择作业，静默批量提取其中的题目">批量提取作业</button>
         </div>
         <section id="xxt-batch-live" class="xxt-batch-live xxt-hidden" aria-live="polite">
           <div class="xxt-batch-live-head"><strong class="xxt-batch-live-title">章节测验提取进度</strong><span class="xxt-batch-live-state" data-batch-live-state>准备中</span></div>
@@ -15748,6 +15750,7 @@ label.xxt-dialog-opt {
       panel,
       btnExtract: $('xxt-btnExtract'),
       btnBatchExtract: $('xxt-btnBatchExtract'),
+      btnBatchHomework: $('xxt-btnBatchHomework'),
       batchLive: $('xxt-batch-live'),
       bankBtn: $('xxt-bankBtn'),
       btnSaveToBank: $('xxt-btnSaveToBank'),
@@ -16497,10 +16500,11 @@ label.xxt-dialog-opt {
     let batchScan = null;
     let batchScanCourse = '';
     let batchEntries = [];
+    let batchSelectionKind = 'chapter';
 
     // 关闭标签页/刷新前的最后一道保险：同步保存一次（localStorage 是同步的）。
     window.addEventListener('beforeunload', () => {
-      if (batchExtractionRun && batchExtractionRun.running) {
+      if (batchExtractionRun && batchExtractionRun.running && batchExtractionRun.kind !== 'homework') {
         try { saveBatchProgress(batchExtractionRun); } catch (e) {}
       }
     });
@@ -16601,7 +16605,9 @@ label.xxt-dialog-opt {
       if (!hidden) return;
       stopBatchTitleFlash();
       try { batchTitleOriginal = document.title || ''; } catch (e) { batchTitleOriginal = ''; }
-      const done = `✅ 批量提取完成：${run.completed} 个测验 · ${total} 题`;
+      const done = run.kind === 'homework'
+        ? `✅ 批量作业提取完成：${run.completed} 份 · ${total} 题`
+        : `✅ 批量提取完成：${run.completed} 个测验 · ${total} 题`;
       let flip = false;
       let ticks = 0;
       batchTitleFlashTimer = setInterval(() => {
@@ -16806,6 +16812,11 @@ label.xxt-dialog-opt {
 
     function updateBatchProgress(message, detail = '', completed = 0, total = 0) {
       batchProgress.textContent = message;
+      const progressTitle = els.batchLive.querySelector('.xxt-batch-live-title');
+      if (progressTitle) {
+        const kind = batchExtractionRun?.kind || batchPausedRun?.kind || batchSelectionKind;
+        progressTitle.textContent = kind === 'homework' ? '作业提取进度' : '章节测验提取进度';
+      }
       updateBatchLiveProgress(message, detail, completed, total);
     }
 
@@ -17056,6 +17067,143 @@ label.xxt-dialog-opt {
       }
       if (!entries.size) throw new Error('接口未返回可用的章节目录');
       return Array.from(entries.values());
+    }
+
+    // 作业列表需要学习通页面自身下发的授权地址。只读取当前已加载的
+    // /mooc2/work/list iframe，不自行拼接 enc 或其他签名参数。
+    function findOfficialHomeworkListUrl(context) {
+      const expectedCourse = String(context.courseId || '');
+      const expectedClass = String(context.clazzId || '');
+      const docs = new Set();
+      for (const host of getBatchHostWindows()) {
+        try { if (host.document) docs.add(host.document); } catch (e) {}
+      }
+      try { collectBatchCatalogDocuments().forEach(doc => docs.add(doc)); } catch (e) {}
+      for (const doc of docs) {
+        let base = silentOrigin;
+        try { base = doc.location.href; } catch (e) {}
+        for (const frame of doc.querySelectorAll('iframe[src]')) {
+          let url;
+          try { url = new URL(frame.getAttribute('src'), base); } catch (e) { continue; }
+          if (!isSilentCourseUrl(url) || url.pathname !== '/mooc2/work/list') continue;
+          const params = url.searchParams;
+          const courseId = params.get('courseId') || params.get('courseid') || '';
+          const classId = params.get('classId') || params.get('classid') || params.get('clazzid') || '';
+          if (expectedCourse && courseId !== expectedCourse) continue;
+          if (expectedClass && classId !== expectedClass) continue;
+          if (!courseId || !classId) continue;
+          return url;
+        }
+      }
+      throw new Error('没有找到当前课程已加载的官方作业列表地址。请先在课程导航中点开“作业”，等列表加载完成后再扫描。');
+    }
+
+    function homeworkUrlFromRow(node, baseUrl) {
+      const values = [];
+      const seen = new Set();
+      const addValues = (value, depth = 0) => {
+        if (depth > 5 || value == null) return;
+        if (typeof value === 'string') {
+          const text = value.trim();
+          if (!text || seen.has(text)) return;
+          seen.add(text);
+          values.push(text);
+          if (text.startsWith('{') || text.startsWith('[')) {
+            try { addValues(JSON.parse(text), depth + 1); } catch (e) {}
+          }
+          return;
+        }
+        if (Array.isArray(value)) { value.forEach(item => addValues(item, depth + 1)); return; }
+        if (typeof value === 'object') Object.values(value).forEach(item => addValues(item, depth + 1));
+      };
+      addValues(node.getAttribute('data'));
+      addValues(node.getAttribute('data-url'));
+      node.querySelectorAll('a[href], [data-url]').forEach(link => {
+        addValues(link.getAttribute('href'));
+        addValues(link.getAttribute('data-url'));
+      });
+      const allowedPath = /^\/(?:mooc-ans\/)?mooc2\/work\/(?:task|view|dowork)$/i;
+      for (const value of values) {
+        let url;
+        try { url = new URL(value.replace(/&amp;/gi, '&'), baseUrl); } catch (e) { continue; }
+        if (isSilentCourseUrl(url) && allowedPath.test(url.pathname) &&
+            (url.searchParams.has('workId') || url.searchParams.has('workid'))) return url;
+      }
+      return null;
+    }
+
+    async function silentHomeworkCatalog(scan, context) {
+      if (!silentCourseKey(context)) throw new Error('缺少当前课程或班级编号，请先进入课程详情页。');
+      const listUrl = findOfficialHomeworkListUrl(context);
+      const { doc, finalUrl } = await silentPage(scan, listUrl);
+      if (finalUrl.pathname !== '/mooc2/work/list') throw new Error('作业列表地址发生了意外跳转，请重新打开课程作业页后再扫描。');
+      const entries = new Map();
+      const rows = doc.querySelectorAll('li[role="link"], li[data][onclick], [role="link"][data]');
+      for (const node of rows) {
+        const workUrl = homeworkUrlFromRow(node, finalUrl);
+        if (!workUrl) continue;
+        const params = workUrl.searchParams;
+        const courseId = params.get('courseId') || params.get('courseid') || '';
+        const classId = params.get('classId') || params.get('classid') || params.get('clazzid') || '';
+        if (courseId && courseId !== context.courseId) continue;
+        if (classId && classId !== context.clazzId) continue;
+        const workId = params.get('workId') || params.get('workid') || '';
+        const answerId = params.get('answerId') || params.get('answerid') || '';
+        if (!workId) continue;
+        const key = answerId || workId;
+        if (entries.has(key)) continue;
+        const labelNode = node.querySelector('.right-content p.overHidden2, .right-content p, p.overHidden2, .work-name, a');
+        const label = normalizeBatchText(labelNode?.textContent || node.getAttribute('title') || node.textContent)
+          || `作业 ${workId}`;
+        const status = normalizeBatchText(node.querySelector('.status, .work-status')?.textContent || '');
+        const due = normalizeBatchText(node.querySelector('.time, .work-time')?.textContent || '');
+        entries.set(key, {
+          id: `homework-${key}`, kind: 'homework', workId, answerId, workUrl: workUrl.href,
+          label, selected: true, state: 'pending', detail: [status, due].filter(Boolean).join(' · ')
+        });
+      }
+      if (!entries.size) throw new Error('作业列表已读取，但没有找到带官方详情链接的作业。请确认列表完整加载后重试。');
+      return Array.from(entries.values());
+    }
+
+    function checkSilentHomeworkDocument(doc, finalUrl, context, entry) {
+      if (!isSilentCourseUrl(finalUrl) || !/^\/(?:mooc-ans\/)?mooc2\/work\/(?:task|view|dowork)$/i.test(finalUrl.pathname)) {
+        throw new Error('作业详情跳转到了非预期页面');
+      }
+      const read = names => {
+        for (const name of names) {
+          const node = doc.getElementById(name) || doc.querySelector(`input[name="${name}"]`);
+          const value = String(node?.value || node?.getAttribute('content') || '').trim();
+          if (value) return value;
+        }
+        return '';
+      };
+      const actualCourse = read(['courseId', 'courseid']);
+      const actualClass = read(['classId', 'classid', 'clazzid']);
+      const actualWork = read(['workId', 'workid']);
+      if ((actualCourse && actualCourse !== context.courseId) ||
+          (actualClass && actualClass !== context.clazzId) || (actualWork && actualWork !== entry.workId)) {
+        throw new Error('作业详情返回的课程、班级或作业编号不匹配');
+      }
+    }
+
+    async function silentHomeworkWork(run, context, entry) {
+      const page = await silentPage(run, new URL(entry.workUrl));
+      checkSilentHomeworkDocument(page.doc, page.finalUrl, context, entry);
+      for (const image of page.doc.querySelectorAll('img')) {
+        const raw = resolveImageUrl(image);
+        if (raw && !/^(?:https?:|data:|blob:)/i.test(raw)) {
+          try {
+            const src = new URL(raw, page.finalUrl);
+            if (src.protocol === 'https:') image.setAttribute('src', src.href);
+          } catch (e) {}
+        }
+      }
+      await prepareFontCipherDecoder(page.doc);
+      const result = extractFromRoot(page.doc);
+      if (!hasQuestions(result)) throw new Error('作业详情未返回可提取的题目');
+      if (findIncompleteQuestions(result).length) throw new Error('作业题目缺少题干或选项，已跳过该项');
+      return result;
     }
 
     function checkSilentDocument(doc, context, entry, task, emptyCard = false) {
@@ -17617,9 +17765,19 @@ label.xxt-dialog-opt {
       }).map(item => item.index);
     }
 
+    function batchEntryUnit(count, kind = batchSelectionKind) {
+      return kind === 'homework' ? `${count} 份作业` : `${count} 个课程任务点`;
+    }
+
     function renderBatchEntries() {
       const running = !!(batchExtractionRun && batchExtractionRun.running);
-      batchMode.disabled = running || !!batchPausedRun;
+      const isHomework = batchSelectionKind === 'homework';
+      batchMode.classList.toggle('xxt-hidden', isHomework);
+      batchMode.disabled = running || !!batchPausedRun || isHomework;
+      batchModal.querySelector('#xxt-batch-rescan').textContent = isHomework ? '重新扫描作业' : '重新扫描目录';
+      batchModal.querySelector('#xxt-batch-title').textContent = isHomework ? '选择作业' : '选择章节测验';
+      batchSearch.placeholder = isHomework ? '搜索作业名称' : '搜索章节名称';
+      batchSearch.setAttribute('aria-label', isHomework ? '搜索作业名称' : '搜索章节名称');
       // 批量运行时目录窗口已关闭，结果通过进度面板展示。暂停或完成时再重绘。
       if (running && batchExtractionRun.silent && !batchModal.classList.contains('open')) return;
       const visibleIndexes = getVisibleBatchEntryIndexes();
@@ -17627,7 +17785,7 @@ label.xxt-dialog-opt {
       const searching = !!normalizeBatchText(batchSearch && batchSearch.value);
       if (batchSearchMeta) batchSearchMeta.textContent = searching
         ? `匹配 ${visibleIndexes.length} / ${batchEntries.length} · 已选 ${selectedCount}`
-        : `${batchEntries.length} 节 · 已选 ${selectedCount}`;
+        : (isHomework ? `${batchEntries.length} 份作业 · 已选 ${selectedCount}` : `${batchEntries.length} 节 · 已选 ${selectedCount}`);
       for (const button of batchModal.querySelectorAll('#xxt-batch-select-all, #xxt-batch-select-none')) {
         button.disabled = running || !!batchPausedRun || !batchEntries.length;
       }
@@ -17637,16 +17795,19 @@ label.xxt-dialog-opt {
       if (!batchEntries.length) {
         if (batchMode.value === 'silent') {
           batchList.innerHTML = '<div class="xxt-batch-empty"></div>';
-          batchList.firstChild.textContent = batchScan ? '正在读取课程目录…' : '暂无可选章节，请按上方提示操作。';
+          batchList.firstChild.textContent = batchScan ? (isHomework ? '正在读取作业列表…' : '正在读取课程目录…')
+            : (isHomework ? '暂无可选作业，请按上方提示操作。' : '暂无可选章节，请按上方提示操作。');
           batchStartButton.disabled = true;
           return;
         }
-        batchList.innerHTML = '<div class="xxt-batch-empty">未在当前页面识别到可用任务点。请先进入课程详情并展开右侧课程目录，再点击“重新扫描目录”。</div>';
+        batchList.innerHTML = `<div class="xxt-batch-empty">${isHomework
+          ? '未识别到作业。请先在课程导航中打开“作业”，等列表加载完成后再重新扫描。'
+          : '未在当前页面识别到可用任务点。请先进入课程详情并展开右侧课程目录，再点击“重新扫描目录”。'}</div>`;
         batchStartButton.disabled = true;
         return;
       }
       if (!visibleIndexes.length) {
-        batchList.innerHTML = '<div class="xxt-batch-empty">没有匹配的章节。试试更短的关键词，或清空搜索框。</div>';
+        batchList.innerHTML = `<div class="xxt-batch-empty">没有匹配的${isHomework ? '作业' : '章节'}。试试更短的关键词，或清空搜索框。</div>`;
         batchStartButton.disabled = running || !selectedCount || (isBatchResumeCoolingDown() && !!batchPausedRun);
         batchStartButton.textContent = batchPausedRun ? '继续提取' : '开始提取';
         return;
@@ -17658,7 +17819,7 @@ label.xxt-dialog-opt {
         const stateClass = entry.state === 'current' ? ' is-current' : entry.state === 'done' ? ' is-done' : entry.state === 'failed' ? ' is-failed' : '';
         const meta = entry.detail || (entry.kind === 'taskpoint'
           ? `任务点 ${entry.knowledgeId}：开始后自动读取其中的章节测验任务`
-          : `任务点 ${entry.taskPointId} · workId ${entry.workId}`);
+          : entry.kind === 'homework' ? `作业编号 ${entry.workId}` : `任务点 ${entry.taskPointId} · workId ${entry.workId}`);
         return `<label class="xxt-batch-item${stateClass}" data-batch-entry-id="${escapeHtml(entry.id)}">
           <input type="checkbox" class="xxt-dialog-checkbox" data-batch-select="${index}"${entry.selected ? ' checked' : ''}${running || batchPausedRun ? ' disabled' : ''}>
           <span class="xxt-batch-item-main"><span class="xxt-batch-item-title">${escapeHtml(entry.label)}</span><span class="xxt-batch-item-meta">${escapeHtml(meta)}</span></span>
@@ -17795,6 +17956,45 @@ label.xxt-dialog-opt {
       const selectedCount = batchEntries.filter(entry => entry.selected).length;
       updateBatchProgress(batchEntries.length ? `已选择 ${selectedCount} 个课程任务点` : '');
       renderBatchEntries();
+    }
+
+    async function refreshHomeworkScan() {
+      if (batchExtractionRun?.running) return;
+      if (batchPausedRun && batchPausedRun.kind !== 'homework') {
+        batchNote.textContent = '章节测验批次仍处于暂停状态。请先继续或结束章节批次，再扫描作业。';
+        renderBatchEntries();
+        return;
+      }
+      cancelBatchScan();
+      batchPausedRun = null;
+      batchScanCourse = '';
+      pageSupplement = null;
+      pageFallback.classList.add('xxt-hidden');
+      batchMode.value = 'silent';
+      batchMode.classList.add('xxt-hidden');
+      const scan = batchScan = {};
+      const context = getBatchCourseContext();
+      batchEntries = [];
+      batchNote.textContent = '正在读取当前课程已加载的官方作业列表，不会切换页面。';
+      updateBatchProgress('');
+      renderBatchEntries();
+      try {
+        const entries = await silentHomeworkCatalog(scan, context);
+        if (scan.stopped) return;
+        batchScanCourse = silentCourseKey(context);
+        batchEntries = entries;
+        batchNote.textContent = `已识别 ${entries.length} 份作业，默认全选。开始后只读取你勾选的作业，不会填写、暂存或提交答案。`;
+        updateBatchProgress(`已选择 ${batchEntryUnit(entries.length, 'homework')}`);
+      } catch (error) {
+        if (scan.stopped) return;
+        const reason = error?.message || String(error || '未知异常');
+        batchNote.textContent = `静默读取作业列表失败：${reason}`;
+      } finally {
+        if (batchScan === scan) {
+          batchScan = null;
+          renderBatchEntries();
+        }
+      }
     }
 
     // ==================== 批量提取的节奏与限速 ====================
@@ -17974,11 +18174,18 @@ label.xxt-dialog-opt {
         batchExtractionRun.stopped = true;
         batchExtractionRun.cancelRequest?.();
         stopBatchDialogGuard();
-        // 停止时立即落盘，不等节流定时器。
-        try { saveBatchProgress(batchExtractionRun); } catch (e) {}
+        // 章节批次可落盘。作业列表里含平台下发的短期授权链接，只保留在当前页面会话。
+        if (batchExtractionRun.kind !== 'homework') {
+          try { saveBatchProgress(batchExtractionRun); } catch (e) {}
+        }
         batchStopButton.disabled = true;
-        appendBatchLog(`已请求暂停：当前已完成 ${batchExtractionRun.completed} 个章节测验，累计 ${batchQuestionCount(batchExtractionRun)} 题。`, 'warn');
-        updateBatchProgress('正在暂停提取…', `已完成 ${batchExtractionRun.completed} 个测验，累计 ${batchQuestionCount(batchExtractionRun)} 题；当前任务会尽快安全停下。`, batchExtractionRun.nextIndex || 0, (batchExtractionRun.selectedTaskPoints || []).length);
+        appendBatchLog(batchExtractionRun.kind === 'homework'
+          ? `已请求暂停：当前已完成 ${batchExtractionRun.completed} 份作业，累计 ${batchQuestionCount(batchExtractionRun)} 题。`
+          : `已请求暂停：当前已完成 ${batchExtractionRun.completed} 个章节测验，累计 ${batchQuestionCount(batchExtractionRun)} 题。`, 'warn');
+        const pauseDetail = batchExtractionRun.kind === 'homework'
+          ? `已完成 ${batchExtractionRun.completed} 份作业，累计 ${batchQuestionCount(batchExtractionRun)} 题；当前作业会尽快安全停下。`
+          : `已完成 ${batchExtractionRun.completed} 个测验，累计 ${batchQuestionCount(batchExtractionRun)} 题；当前任务会尽快安全停下。`;
+        updateBatchProgress('正在暂停提取…', pauseDetail, batchExtractionRun.nextIndex || 0, (batchExtractionRun.selectedTaskPoints || []).length);
       }
     }
 
@@ -17997,11 +18204,12 @@ label.xxt-dialog-opt {
     }
 
     function showBatchPreflight(options, silent, shouldResume) {
+      const isHomework = batchSelectionKind === 'homework';
       const selectedCount = shouldResume
         ? Math.max(0, batchPausedRun.selectedTaskPoints.length - Math.max(0, Number(batchPausedRun.nextIndex) || 0))
         : batchEntries.filter(entry => entry.selected).length;
       const profile = currentBatchProfile();
-      const modeLabel = silent ? '接口静默' : '页面跳转';
+      const modeLabel = isHomework ? '接口静默' : silent ? '接口静默' : '页面跳转';
       const paceLabel = silent
         ? `${profile.label}（请求最小间隔 ${profile.silentGapMs} 毫秒）`
         : `${profile.label}（章节切换间隔 ${Math.round(profile.navigationGap[0] / 1000)}–${Math.round(profile.navigationGap[1] / 1000)} 秒）`;
@@ -18013,12 +18221,14 @@ label.xxt-dialog-opt {
           note.innerHTML = `
             <div class="xxt-dialog-hint">请确认本次提取范围和方式：</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">${shouldResume ? '剩余章节' : '章节任务点'}</span><span class="xxt-dialog-opt-hint">${selectedCount} 节</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">${isHomework ? '作业' : shouldResume ? '剩余章节' : '章节任务点'}</span><span class="xxt-dialog-opt-hint">${isHomework ? `${selectedCount} 份` : `${selectedCount} 节`}</span></div>
               <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">提取方式</span><span class="xxt-dialog-opt-hint">${modeLabel}</span></div>
               <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">速度档位</span><span class="xxt-dialog-opt-hint">${paceLabel}</span></div>
-              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">扫描结果</span><span class="xxt-dialog-opt-hint">${shouldResume ? '从上次断点继续' : `已识别 ${batchEntries.length} 节，当前勾选 ${batchEntries.filter(entry => entry.selected).length} 节`}</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">扫描结果</span><span class="xxt-dialog-opt-hint">${shouldResume ? '从上次断点继续' : `已识别 ${batchEntries.length} ${isHomework ? '份作业' : '节'}，当前勾选 ${batchEntries.filter(entry => entry.selected).length} ${isHomework ? '份' : '节'}`}</span></div>
             </div>
-            <div class="xxt-dialog-hint">${silent
+            <div class="xxt-dialog-hint">${isHomework
+              ? '接口静默只读取学习通官方作业详情页，不会填写、暂存或提交答案。'
+              : silent
               ? '接口静默会在后台读取当前账号可访问的测验卡，不切换课程页面。'
               : '页面跳转会按所选目录逐节切换。请确认课程目录已展开且所选章节正确。'}</div>
             <div class="xxt-dialog-actions" style="flex-wrap:wrap;">
@@ -18036,7 +18246,174 @@ label.xxt-dialog-opt {
       return dialog;
     }
 
+    async function startBatchHomeworkExtraction(options = {}) {
+      if (batchExtractionRun && batchExtractionRun.running) return;
+      const shouldResume = !!(options.resume && batchPausedRun?.kind === 'homework');
+      const context = getBatchCourseContext();
+      const courseKey = silentCourseKey(context);
+      if (!courseKey || (shouldResume && batchPausedRun.courseKey !== courseKey) ||
+          (!shouldResume && batchScanCourse && batchScanCourse !== courseKey)) {
+        batchNote.textContent = '课程已改变或课程信息不完整。请回到原课程重新扫描作业列表。';
+        showStatus(els, batchNote.textContent, 'warn');
+        return;
+      }
+      if (!options.confirmed) {
+        const selectedCount = shouldResume
+          ? Math.max(0, batchPausedRun.selectedTaskPoints.length - Math.max(0, Number(batchPausedRun.nextIndex) || 0))
+          : batchEntries.filter(entry => entry.selected).length;
+        if (!selectedCount) {
+          showStatus(els, '请至少选择一份作业', 'warn');
+          return;
+        }
+        showBatchPreflight(options, true, shouldResume);
+        return;
+      }
+      let run;
+      let selectedJobs;
+      let startIndex = 0;
+      if (shouldResume) {
+        run = batchPausedRun;
+        batchPausedRun = null;
+        selectedJobs = run.selectedTaskPoints;
+        startIndex = Math.max(0, Math.min(Number(run.nextIndex) || 0, selectedJobs.length));
+        run.id = `homework-run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        run.running = true;
+        run.stopped = false;
+      } else {
+        selectedJobs = batchEntries.filter(entry => entry.selected).map(entry => ({ ...entry }));
+        run = {
+          id: `homework-run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          kind: 'homework', running: true, stopped: false, silent: true,
+          results: Object.fromEntries(QUESTION_BANK_SLOTS.map(type => [type, []])), typeOrder: [],
+          added: 0, skipped: 0, answersFilled: 0, completed: 0, failed: 0,
+          courseKey, selectedTaskPoints: selectedJobs, nextIndex: 0, failedList: [], logs: []
+        };
+      }
+      if (!selectedJobs.length) return;
+      batchEntries = selectedJobs;
+      run.kind = 'homework';
+      run.courseKey = courseKey;
+      run.selectedTaskPoints = selectedJobs;
+      run.nextIndex = startIndex;
+      const courseName = document.querySelector('#courseName, .courseName, .course-name');
+      run.title = run.title || normalizeBatchText(courseName?.value || courseName?.textContent || courseName?.title)
+        || derivePageQuestionSource()?.course || '';
+      run.pauseReason = '';
+      batchExtractionRun = run;
+      if (!Array.isArray(run.logs)) run.logs = [];
+      appendBatchLog(shouldResume
+        ? `继续静默提取作业：从第 ${startIndex + 1} / ${selectedJobs.length} 份恢复。`
+        : `开始静默提取作业：已选择 ${selectedJobs.length} 份。`);
+      const profile = currentBatchProfile();
+      appendBatchLog(`接口静默读取 · ${profile.label}档，串行请求间隔至少 ${profile.silentGapMs} 毫秒。`);
+      els.btnBatchExtract.disabled = true;
+      els.btnBatchHomework.disabled = true;
+      els.btnExtract.disabled = true;
+      batchStopButton.classList.remove('xxt-hidden');
+      batchStopButton.disabled = false;
+      batchStartButton.disabled = true;
+      batchModal.classList.remove('open');
+      updateBatchProgress(
+        shouldResume ? `继续提取作业：从第 ${startIndex + 1} / ${selectedJobs.length} 份开始` : `正在读取 ${selectedJobs.length} 份作业…`,
+        `已完成 ${run.completed} 份作业，累计 ${batchQuestionCount(run)} 题。不会填写、暂存或提交答案。`,
+        startIndex, selectedJobs.length
+      );
+      renderBatchEntries();
+
+      for (let index = startIndex; index < selectedJobs.length; index++) {
+        if (run.stopped) break;
+        const entry = selectedJobs[index];
+        run.nextIndex = index;
+        entry.state = 'current';
+        entry.detail = '正在静默读取作业详情…';
+        appendBatchLog(`第 ${index + 1} / ${selectedJobs.length} 份作业：正在读取“${entry.label}”。`);
+        updateBatchProgress(
+          `第 ${index + 1} / ${selectedJobs.length} 份作业 · 正在读取`,
+          `${entry.label} · 已完成 ${run.completed} 份，累计 ${batchQuestionCount(run)} 题。`,
+          index, selectedJobs.length
+        );
+        renderBatchEntries();
+        try {
+          const source = await silentHomeworkWork(run, context, entry);
+          if (run.stopped) break;
+          const questionCount = mergeBatchChapterResult(run, source, entry);
+          run.completed++;
+          entry.state = 'done';
+          entry.detail = `已提取 ${questionCount} 题`;
+          run.nextIndex = index + 1;
+          appendBatchLog(`第 ${index + 1} 份作业：已提取 ${questionCount} 题，累计 ${run.completed} 份作业、${batchQuestionCount(run)} 题。`);
+          updateBatchProgress(
+            `第 ${index + 1} / ${selectedJobs.length} 份作业已完成`,
+            `${entry.label} · 已完成 ${run.completed} 份，累计 ${batchQuestionCount(run)} 题。`,
+            index + 1, selectedJobs.length
+          );
+        } catch (error) {
+          const reason = error?.message || String(error || '未知异常');
+          if (run.stopped) {
+            entry.state = 'pending';
+            entry.detail = '已暂停，继续后会从此作业恢复';
+            break;
+          }
+          if (BATCH_RISK_PATTERN.test(reason)) {
+            entry.state = 'pending';
+            entry.detail = reason;
+            run.pauseReason = reason;
+            run.stopped = true;
+            appendBatchLog(`检测到访问限制，已暂停作业提取：${reason}。`, 'warn');
+            break;
+          }
+          entry.state = 'failed';
+          entry.detail = reason;
+          run.failed++;
+          run.failedList = Array.isArray(run.failedList) ? run.failedList : [];
+          run.failedList.push({ homeworkIndex: index, homeworkId: entry.workId, homeworkLabel: entry.label, reason });
+          run.nextIndex = index + 1;
+          appendBatchLog(`第 ${index + 1} 份作业提取失败：${reason}`, 'error');
+          updateBatchProgress(`第 ${index + 1} / ${selectedJobs.length} 份作业未完成`, `${entry.label} · 已跳过此项并继续。`, index + 1, selectedJobs.length);
+        }
+        renderBatchEntries();
+      }
+
+      run.running = false;
+      batchStopButton.classList.add('xxt-hidden');
+      batchStopButton.disabled = false;
+      els.btnBatchExtract.disabled = false;
+      els.btnBatchHomework.disabled = false;
+      els.btnExtract.disabled = false;
+      const resultTitle = run.title ? run.title.slice(0, 55) + '－作业' : '作业';
+      const data = createExtractedDataFromResults(run.results, run.typeOrder, resultTitle);
+      if (data.total > 0) {
+        extractedData = data;
+        resetExportQuestionSelection();
+        renderStats(els); updateFilename(els, { force: true }); els.result.classList.remove('xxt-hidden'); syncExtractionOptionState(extractedData);
+      }
+      const summary = run.stopped
+        ? `已暂停：完成 ${run.completed} 份作业，累计 ${data.total} 题`
+        : `批量作业提取完成：${run.completed} 份作业，累计 ${data.total} 题${run.failed ? `，${run.failed} 份失败` : ''}`;
+      if (run.stopped) batchPausedRun = run;
+      else lastBatchRun = run;
+      appendBatchLog(run.stopped
+        ? `批量作业提取已暂停：已完成 ${run.completed} 份，累计 ${data.total} 题；可继续提取。`
+        : `批量作业提取结束：已完成 ${run.completed} 份，累计 ${data.total} 题${run.failed ? `，${run.failed} 份失败` : ''}。`,
+      run.stopped || run.failed ? 'warn' : '');
+      const detail = run.stopped
+        ? `${run.pauseReason ? run.pauseReason + '。' : ''}${run.kind === 'homework' ? `已完成 ${run.completed} 份作业。` : ''}已保留已提取的 ${data.total} 题。点击“继续提取”可从暂停处恢复。`
+        : `接口静默读取结束，未切换页面。${run.skipped ? `已自动去重 ${run.skipped} 题。` : '没有重复题目。'}`;
+      updateBatchProgress(summary, detail, run.stopped ? Math.min(run.nextIndex, selectedJobs.length) : selectedJobs.length, selectedJobs.length);
+      batchNote.textContent = summary;
+      showStatus(els, summary, run.failed || run.stopped ? 'warn' : 'ok');
+      batchExtractionRun = null;
+      renderBatchEntries();
+      if (!run.stopped) {
+        notifyBatchFinished(run, data.total);
+        if (run.failed || run.failedList?.length) showBatchResultDialog(run, data);
+      }
+    }
+
     async function startBatchExtraction(options = {}) {
+      if (batchSelectionKind === 'homework' || (options.resume && batchPausedRun?.kind === 'homework')) {
+        return startBatchHomeworkExtraction(options);
+      }
       if (batchExtractionRun && batchExtractionRun.running) return;
       // 风控冷却中：按钮已禁用，这里再拦一道（快捷键/控制台也能触发）。
       if (options.resume && !options.restart && isBatchResumeCoolingDown()) {
@@ -18171,6 +18548,7 @@ label.xxt-dialog-opt {
         );
       }
       els.btnBatchExtract.disabled = true;
+      els.btnBatchHomework.disabled = true;
       els.btnExtract.disabled = true;
       batchStopButton.classList.remove('xxt-hidden');
       batchStopButton.disabled = false;
@@ -18377,6 +18755,7 @@ label.xxt-dialog-opt {
             );
             batchStopButton.classList.add('xxt-hidden');
             els.btnBatchExtract.disabled = false;
+            els.btnBatchHomework.disabled = false;
             els.btnExtract.disabled = false;
             showStatus(els, `检测到风控信号已自动暂停（${pacingNote}），“继续提取”需冷却 60 秒`, 'err');
             startBatchResumeCooldown(60);
@@ -18413,10 +18792,13 @@ label.xxt-dialog-opt {
       stopBatchDialogGuard();
       clearBatchVisibleTask(run);
       // 正常跑完就清掉存档；被暂停或异常中断则保留，供下次恢复。
-      if (run.stopped) scheduleBatchProgressSave(run);
-      else clearBatchProgress();
+      if (run.kind !== 'homework') {
+        if (run.stopped) scheduleBatchProgressSave(run);
+        else clearBatchProgress();
+      }
       batchStopButton.classList.add('xxt-hidden');
       els.btnBatchExtract.disabled = false;
+      els.btnBatchHomework.disabled = false;
       els.btnExtract.disabled = false;
       const resultTitle = run.title ? run.title.slice(0, 55) + '－章节测验' : '章节测验';
       const data = createExtractedDataFromResults(run.results, run.typeOrder, resultTitle);
@@ -18456,36 +18838,44 @@ label.xxt-dialog-opt {
       // 白等了半小时。标题闪烁 + 提示音让他知道“已经跑完了”。
       if (!run.stopped) notifyBatchFinished(run, data.total);
       // 结束时统一展示结果汇总。暂停时不弹（用户还要继续，弹窗会打断）。
-      if (!run.stopped) showBatchResultDialog(run, data);
+      // 全部成功或仅发现无测验时，进度卡已经给出结果，不再额外弹窗打断操作。
+      if (!run.stopped && (run.failed || run.failedList?.length)) showBatchResultDialog(run, data);
     }
 
     // 结果弹窗：清楚区分成功测验、无测验章节与真实失败，并提供后续操作。
     function showBatchResultDialog(run, data) {
       const list = Array.isArray(run.failedList) ? run.failedList : [];
-      const chapterCount = new Set(list.map(item => String(item.chapterIndex))).size;
+      const isHomework = run.kind === 'homework';
+      const failedCount = isHomework
+        ? new Set(list.map(item => String(item.homeworkId || item.homeworkIndex))).size
+        : new Set(list.map(item => String(item.chapterIndex))).size;
       const questionCount = Number(data && data.total) || 0;
       xxtOpenDialog({
-        title: list.length ? '章节测验提取结果（有失败）' : '章节测验提取结果',
+        title: isHomework
+          ? (list.length ? '批量作业提取结果（有失败）' : '批量作业提取结果')
+          : (list.length ? '章节测验提取结果（有失败）' : '章节测验提取结果'),
         render: (body, close) => {
           const wrap = document.createElement('div');
           wrap.style.cssText = 'display:grid;gap:12px;';
           wrap.innerHTML = `
             <div class="xxt-dialog-hint" style="font-size:12px;line-height:1.6;">
-              ${run.silent ? '接口静默读取已结束，未切换课程页面。' : '页面跳转提取已结束。'}
+              ${isHomework ? '作业接口静默读取已结束，未切换课程页面，也未填写或提交答案。' : run.silent ? '接口静默读取已结束，未切换课程页面。' : '页面跳转提取已结束。'}
               ${run.noQuizCount ? `完整扫描后有 ${run.noQuizCount} 节未发现测验，已作为“无测验”跳过，不计入失败。` : ''}
               ${list.length ? '失败项仅列出确实未能读取或提取的任务；已成功题目会保留。' : '本次没有实际提取失败。'}
             </div>
             <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
-              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">章节测验</span><span class="xxt-dialog-opt-hint">${Number(run.completed) || 0} 个</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">${isHomework ? '作业' : '章节测验'}</span><span class="xxt-dialog-opt-hint">${Number(run.completed) || 0} ${isHomework ? '份' : '个'}</span></div>
               <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">提取题目</span><span class="xxt-dialog-opt-hint">${questionCount} 道</span></div>
-              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">无测验章节</span><span class="xxt-dialog-opt-hint">${Number(run.noQuizCount) || 0} 节</span></div>
-              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">失败章节</span><span class="xxt-dialog-opt-hint">${chapterCount} 节 · ${list.length} 项</span></div>
+              ${isHomework ? '' : `<div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">无测验章节</span><span class="xxt-dialog-opt-hint">${Number(run.noQuizCount) || 0} 节</span></div>`}
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">${isHomework ? '失败作业' : '失败章节'}</span><span class="xxt-dialog-opt-hint">${failedCount} ${isHomework ? '份' : '节'} · ${list.length} 项</span></div>
             </div>
             ${list.length ? `<div class="xxt-dialog-section xxt-batch-issues">
               ${list.slice(0, 60).map((item, i) => `
                 <div class="xxt-dialog-opt">
-                  <span class="xxt-dialog-opt-title">${i + 1}. 失败 · 第 ${Number(item.chapterIndex) + 1} 章${item.taskIndex == null ? '' : ` · 本章第 ${Number(item.taskIndex) + 1} 个测验`}</span>
-                  <span class="xxt-dialog-opt-hint">${xxtEscapeHtml(item.chapterLabel || '（无章节名）')}${item.taskLabel ? ` · ${xxtEscapeHtml(item.taskLabel)}` : ''}　原因：${xxtEscapeHtml(item.reason || '未知')}</span>
+                  <span class="xxt-dialog-opt-title">${isHomework
+                    ? `${i + 1}. 失败 · 第 ${Number(item.homeworkIndex) + 1} 份作业`
+                    : `${i + 1}. 失败 · 第 ${Number(item.chapterIndex) + 1} 章${item.taskIndex == null ? '' : ` · 本章第 ${Number(item.taskIndex) + 1} 个测验}`}`}</span>
+                  <span class="xxt-dialog-opt-hint">${xxtEscapeHtml(isHomework ? item.homeworkLabel || '（无作业名称）' : item.chapterLabel || '（无章节名）')}${!isHomework && item.taskLabel ? ` · ${xxtEscapeHtml(item.taskLabel)}` : ''}　原因：${xxtEscapeHtml(item.reason || '未知')}</span>
                 </div>`).join('')}
             </div>` : ''}
             ${list.length > 60 ? `<div class="xxt-dialog-hint" style="font-size:11px;">仅显示前 60 条，共 ${list.length} 条；导出 CSV 可看全部。</div>` : ''}
@@ -18495,8 +18885,8 @@ label.xxt-dialog-opt {
               ${questionCount ? '<button type="button" class="xxt-dialog-btn is-accent" data-result-bank>存入题库</button>' : ''}
               ${list.length ? '<button type="button" class="xxt-dialog-btn is-accent" data-fail-csv>导出失败清单 CSV</button>' : ''}
               <button type="button" class="xxt-dialog-btn" data-result-diagnostics>导出脱敏诊断</button>
-              ${run.silent ? '<button type="button" class="xxt-dialog-btn is-accent" data-fail-page>切换到页面跳转</button>' : ''}
-              ${chapterCount ? `<button type="button" class="xxt-dialog-btn is-primary" data-fail-retry>只重试失败的 ${chapterCount} 章</button>` : ''}
+              ${run.silent && !isHomework ? '<button type="button" class="xxt-dialog-btn is-accent" data-fail-page>切换到页面跳转</button>' : ''}
+              ${failedCount ? `<button type="button" class="xxt-dialog-btn is-primary" data-fail-retry>只重试失败的 ${failedCount} ${isHomework ? '份作业' : '章'}</button>` : ''}
             </div>`;
           body.appendChild(wrap);
           wrap.querySelector('[data-fail-close]').addEventListener('click', close);
@@ -18529,7 +18919,8 @@ label.xxt-dialog-opt {
           });
           wrap.querySelector('[data-fail-retry]')?.addEventListener('click', () => {
             close();
-            retryBatchFailedChapters(run);
+            if (isHomework) retryBatchFailedHomework(run);
+            else retryBatchFailedChapters(run);
           });
         }
       });
@@ -18569,12 +18960,41 @@ label.xxt-dialog-opt {
       startBatchExtraction({ resume: true });
     }
 
+    function retryBatchFailedHomework(run) {
+      if (!run || run.kind !== 'homework' || !Array.isArray(run.failedList) || !run.failedList.length) return;
+      const failedIndexes = new Set(run.failedList.map(item => Number(item.homeworkIndex)));
+      const retryEntries = (Array.isArray(run.selectedTaskPoints) ? run.selectedTaskPoints : [])
+        .filter((entry, index) => failedIndexes.has(index));
+      if (!retryEntries.length) {
+        showStatus(els, '未找到可重试的作业。请重新扫描作业列表。', 'warn');
+        return;
+      }
+      retryEntries.forEach(entry => { entry.state = 'pending'; entry.detail = ''; });
+      run.selectedTaskPoints = retryEntries;
+      run.nextIndex = 0;
+      run.failedList = [];
+      run.failed = 0;
+      run.stopped = true;
+      run.running = false;
+      batchSelectionKind = 'homework';
+      batchEntries = retryEntries;
+      batchPausedRun = run;
+      appendBatchLog(`重试失败作业：共 ${retryEntries.length} 份，已成功作业的题目继续保留。`, 'warn');
+      startBatchHomeworkExtraction({ resume: true, confirmed: true });
+    }
+
     pageFallback.addEventListener('click', () => {
       batchMode.value = 'page';
       refreshBatchScan();
     });
     batchMode.addEventListener('change', refreshBatchScan);
     els.btnBatchExtract.addEventListener('click', () => {
+      if (batchPausedRun?.kind === 'homework') {
+        showStatus(els, '有一批作业提取仍处于暂停状态。请先继续或结束作业批次。', 'warn');
+        return;
+      }
+      batchSelectionKind = 'chapter';
+      batchMode.classList.remove('xxt-hidden');
       pageFallback.classList.add('xxt-hidden');
       if (batchPausedRun) {
         batchMode.value = batchPausedRun.silent ? 'silent' : 'page';
@@ -18587,8 +19007,31 @@ label.xxt-dialog-opt {
       if (batchPausedRun) renderBatchEntries();
       batchModal.classList.add('open');
     });
+    els.btnBatchHomework.addEventListener('click', () => {
+      if (batchExtractionRun && batchExtractionRun.running) return;
+      if (batchPausedRun && batchPausedRun.kind !== 'homework') {
+        showStatus(els, '有一批章节测验提取仍处于暂停状态。请先继续或结束章节批次。', 'warn');
+        return;
+      }
+      batchSelectionKind = 'homework';
+      batchMode.value = 'silent';
+      batchMode.classList.add('xxt-hidden');
+      pageFallback.classList.add('xxt-hidden');
+      if (batchPausedRun?.kind === 'homework') {
+        batchEntries = batchPausedRun.selectedTaskPoints;
+        batchNote.textContent = `作业提取已暂停：已完成 ${batchPausedRun.completed} 份，累计 ${batchQuestionCount(batchPausedRun)} 题。可继续提取，或重新扫描作业。`;
+        renderBatchEntries();
+      } else {
+        refreshHomeworkScan();
+      }
+      batchModal.classList.add('open');
+    });
     // “重新扫描目录”意味着放弃旧进度，需要同时清掉存档，否则会反复提示恢复。
     batchModal.querySelector('#xxt-batch-rescan').addEventListener('click', () => {
+      if (batchSelectionKind === 'homework') {
+        refreshHomeworkScan();
+        return;
+      }
       clearBatchResumeCooldown();
       clearBatchProgress();
       batchPausedRun = null;
@@ -18597,31 +19040,31 @@ label.xxt-dialog-opt {
     batchModal.querySelector('#xxt-batch-select-all').addEventListener('click', () => {
       if (batchExtractionRun && batchExtractionRun.running) return;
       batchEntries.forEach(entry => { entry.selected = true; }); renderBatchEntries();
-      updateBatchProgress(`已选择 ${batchEntries.length} 个课程任务点`);
+      updateBatchProgress(`已选择 ${batchEntryUnit(batchEntries.length)}`);
     });
     batchModal.querySelector('#xxt-batch-select-none').addEventListener('click', () => {
       if (batchExtractionRun && batchExtractionRun.running) return;
       batchEntries.forEach(entry => { entry.selected = false; }); renderBatchEntries();
-      updateBatchProgress('尚未选择课程任务点');
+      updateBatchProgress(batchSelectionKind === 'homework' ? '尚未选择作业' : '尚未选择课程任务点');
     });
     batchSearch.addEventListener('input', renderBatchEntries);
     batchModal.querySelector('#xxt-batch-select-visible').addEventListener('click', () => {
       if (batchExtractionRun && batchExtractionRun.running) return;
       getVisibleBatchEntryIndexes().forEach(index => { batchEntries[index].selected = true; });
       renderBatchEntries();
-      updateBatchProgress(`已选择 ${batchEntries.filter(entry => entry.selected).length} / ${batchEntries.length} 个课程任务点`);
+      updateBatchProgress(`已选择 ${batchEntries.filter(entry => entry.selected).length} / ${batchEntryUnit(batchEntries.length)}`);
     });
     batchModal.querySelector('#xxt-batch-clear-visible').addEventListener('click', () => {
       if (batchExtractionRun && batchExtractionRun.running) return;
       getVisibleBatchEntryIndexes().forEach(index => { batchEntries[index].selected = false; });
       renderBatchEntries();
-      updateBatchProgress(`已选择 ${batchEntries.filter(entry => entry.selected).length} / ${batchEntries.length} 个课程任务点`);
+      updateBatchProgress(`已选择 ${batchEntries.filter(entry => entry.selected).length} / ${batchEntryUnit(batchEntries.length)}`);
     });
     batchList.addEventListener('change', event => {
       const index = Number(event.target && event.target.dataset && event.target.dataset.batchSelect);
       if (!Number.isInteger(index) || !batchEntries[index] || (batchExtractionRun && batchExtractionRun.running)) return;
       batchEntries[index].selected = !!event.target.checked;
-      updateBatchProgress(`已选择 ${batchEntries.filter(entry => entry.selected).length} 个课程任务点`);
+      updateBatchProgress(`已选择 ${batchEntryUnit(batchEntries.filter(entry => entry.selected).length)}`);
       renderBatchEntries();
     });
     batchStartButton.addEventListener('click', () => startBatchExtraction({ resume: !!batchPausedRun }));
@@ -18704,11 +19147,11 @@ label.xxt-dialog-opt {
               <div class="xxt-bank-ai-panel">
                 <div class="xxt-bank-ai-actions" id="xxt-bank-ai-actions">
                   <select class="xxt-bank-ai-mode" id="xxt-bank-ai-mode" aria-label="选择 AI 处理任务">
-                    <option value="fill-missing">补充无答案题</option>
-                    <option value="fill-explanation">补全缺失解析</option>
-                    <option value="classify">审核归类待定题型</option>
-                    <option value="review-all">审核全部题目（会覆盖已有答案）</option>
-                    <option value="fix-selected">仅处理勾选题</option>
+                    <option value="fill-missing">补无答案题（并尝试补解析）</option>
+                    <option value="fill-explanation">只补缺失解析（保留答案）</option>
+                    <option value="classify">补全待分类题型和答案</option>
+                    <option value="review-all">重新审核全部题目（覆盖答案）</option>
+                    <option value="fix-selected">重做勾选题答案（并尝试补解析）</option>
                   </select>
                   <button type="button" data-ai-action="run-selected">开始处理</button>
                   <button type="button" data-ai-action="stop" hidden disabled>停止</button>
@@ -19650,11 +20093,11 @@ label.xxt-dialog-opt {
 
       // 整批共用一层快照：撤销时一次性回滚（不然 300 题要按 60 次）。
       beginBankAiUndoGroup(mode, {
-        'fill-missing': '一键补充无答案题',
-        'fill-explanation': '一键补全解析',
-        'classify': 'AI 审核归类待定题型',
-        'review-all': '一键审核全部题目',
-        'fix-selected': '处理勾选题目'
+        'fill-missing': '补无答案题（并尝试补解析）',
+        'fill-explanation': '只补缺失解析（保留答案）',
+        'classify': '补全待分类题型和答案',
+        'review-all': '重新审核全部题目',
+        'fix-selected': '重做勾选题答案（并尝试补解析）'
       }[mode] || mode);
 
       const worker = async () => {
@@ -20994,10 +21437,10 @@ label.xxt-dialog-opt {
         aiBar.id = 'xxt-editor-ai-bar';
         aiBar.className = 'xxt-editor-ai-bar';
         aiBar.innerHTML = '<strong>✦ AI 补全 / 纯正</strong>' +
-          '<button type="button" data-editor-ai="fill-missing">补充无答案题</button>' +
-          '<button type="button" data-editor-ai="fill-explanation">补全解析</button>' +
-          '<button type="button" data-editor-ai="review-all">审核全部题目</button>' +
-          '<button type="button" data-editor-ai="fix-selected">处理勾选题目</button>' +
+          '<button type="button" data-editor-ai="fill-missing">补无答案（并尝试补解析）</button>' +
+          '<button type="button" data-editor-ai="fill-explanation">只补解析</button>' +
+          '<button type="button" data-editor-ai="review-all">重新审核全部</button>' +
+          '<button type="button" data-editor-ai="fix-selected">重做勾选题答案（并尝试补解析）</button>' +
           '<button type="button" data-editor-ai="stop" disabled>停止</button>' +
           '<span class="xxt-editor-ai-status" data-editor-ai-status></span>';
         aiBar.addEventListener('click', event => {

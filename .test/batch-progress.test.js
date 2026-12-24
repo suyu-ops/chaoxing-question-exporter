@@ -197,7 +197,8 @@ function makeRun(overrides = {}) {
   check('定义了存档键', src.includes("const BATCH_PROGRESS_KEY = 'xxt_batch_progress_v1'"), true);
   check('每章结束会存档', /每章结束立即存盘/.test(src), true);
   check('循环内调用 scheduleBatchProgressSave', /scheduleBatchProgressSave\(run\)/.test(src), true);
-  check('停止时立即存档', /停止时立即落盘/.test(src), true);
+  check('停止章节批次时立即存档', /if \(batchExtractionRun\.kind !== 'homework'\) \{\s*try \{ saveBatchProgress\(batchExtractionRun\); \} catch \(e\) \{\}/.test(src), true);
+  check('作业批次停止时不落盘含签名的作业链接', /if \(batchExtractionRun\.kind !== 'homework'\)/.test(src), true);
   check('正常完成清除存档', /else clearBatchProgress\(\);/.test(src), true);
   check('暂停保留存档', /if \(run\.stopped\) scheduleBatchProgressSave\(run\);/.test(src), true);
   check('beforeunload 兜底', /beforeunload/.test(src), true);

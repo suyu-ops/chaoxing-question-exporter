@@ -143,14 +143,14 @@ const api = eval(code);
   check('定义了失败记录函数', /function recordBatchFailure\(run, item\)/.test(src), true);
   check('定义了 CSV 构建函数', /function buildBatchFailedListCsv\(failedList\)/.test(src), true);
   check('CSV 带 BOM', /'\\uFEFF' \+ \[header\.join\(','\)/.test(src), true);
-  check('有失败清单弹窗', /function showBatchFailedListDialog\(run\)/.test(src), true);
+  check('有批量结果弹窗', /function showBatchResultDialog\(run, data\)/.test(src), true);
   check('弹窗含重试按钮', src.includes('data-fail-retry'), true);
   check('弹窗含导出 CSV 按钮', src.includes('data-fail-csv'), true);
   check('有重试函数', /function retryBatchFailedChapters\(run\)/.test(src), true);
   check('重试只保留失败章节', /run\.selectedTaskPoints = retryEntries;/.test(src), true);
   check('重试清空失败清单', /run\.failedList = \[\];/.test(src), true);
   check('重试保留已完成题目', /已完成章节的题目已经在 run\.results 里/.test(src), true);
-  check('跑完且有真实失败才弹清单', src.includes('if (!run.stopped && run.failedList?.length) showBatchFailedListDialog(run);'), true);
+  check('跑完且有真实失败才弹结果清单', src.includes('if (!run.stopped && (run.failed || run.failedList?.length)) showBatchResultDialog(run, data);'), true);
   check('仅三处真实失败进入重试清单', (src.match(/recordBatchFailure\(run, \{/g) || []).length, 3);
   check('页面补提优先选择失败记录', src.includes('const targets = run.failedList?.length ? run.failedList : run.selectedTaskPoints;'), true);
 }

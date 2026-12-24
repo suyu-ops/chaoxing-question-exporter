@@ -42,6 +42,8 @@ w.GM_xmlhttpRequest = req => {
 };
 function serve(url) {
   if (url.pathname.endsWith('/studentstudycourselist')) return { responseText: catalog };
+  if (url.pathname === '/mooc2/work/list') return { responseText: w.homeworkListHtml };
+  if (url.pathname === '/mooc-ans/mooc2/work/task') return { responseText: work };
   if (url.pathname.endsWith('/cards')) {
     const num = Number(url.searchParams.get('num'));
     return { responseText: ['<p>学习目标</p>', '<iframe data="{}" src="/video"></iframe>', cards, cards][num] || '' };
@@ -68,15 +70,17 @@ const src = fs.readFileSync(SRC, 'utf8')
   .replace('function waitForBatchVisibleQuestions(run, previousSignature, previousMessageAt, timeout = 30000) {',
     '$& if (window.pageMock) return window.pageMock;')
   .replace("batchMode.addEventListener('change', refreshBatchScan);",
-    'window.api={ startBatchExtraction, stopBatchExtraction, silentWorkFrame, silentPage, getBatchCourseContext, ' +
+    'window.api={ startBatchExtraction: options => startBatchExtraction({ confirmed: true, ...(options || {}) }), startBatchHomeworkExtraction, silentHomeworkCatalog, stopBatchExtraction, silentWorkFrame, silentPage, getBatchCourseContext, ' +
     'serializeBatchRun, saveBatchProgress, adoptSavedBatchProgress, clearBatchResumeCooldown, loadSettings, get data(){return extractedData},' +
-    'get run(){return batchExtractionRun}, get paused(){return batchPausedRun},get entries(){return batchEntries}}; $&');
+    'get run(){return batchExtractionRun}, get last(){return lastBatchRun}, get paused(){return batchPausedRun},get entries(){return batchEntries}}; $&');
 w.eval(src);
 async function main() {
   await tick();
   const api = w.api;
   w.document.title = '戏剧学-学习通';
-  check('主按钮与选择窗口明确限定为章节测验', $('#xxt-btnBatchExtract').textContent === '批量提取章节测验' &&
+  requests.length = 0;
+  check('同时提供章节测验与作业的独立批量入口', $('#xxt-btnBatchExtract').textContent === '批量提取章节测验' &&
+    $('#xxt-btnBatchHomework').textContent === '批量提取作业' &&
     $('#xxt-batch-title').textContent === '选择章节测验');
   handler = () => null;
   click('#xxt-btnBatchExtract');
@@ -118,8 +122,76 @@ async function main() {
   check('只读所选章节，跳过文字、视频，重复卡片终止', requests.length === 5 &&
     requests.every(r => r.method === 'GET' && r.url.searchParams.get('knowledgeid') === chapter) &&
     requests[4].url.pathname === '/mooc-ans/api/work');
+  const taskUrl = (workId, answerId, taskCourseId = courseId) => {
+    const url = new URL('/mooc-ans/mooc2/work/task', 'https://mooc1.chaoxing.com');
+    url.search = new URLSearchParams({ courseId: taskCourseId, classId: clazzId, workId, answerId, enc: 'SYNTHETIC-' + answerId }).toString();
+    return url;
+  };
+  const homeworkRow = (workId, answerId, label, taskCourseId = courseId) => {
+    const data = JSON.stringify({ url: taskUrl(workId, answerId, taskCourseId).href });
+    return `<li role="link" data="${data.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"><div class="right-content"><p class="overHidden2">${label}</p></div><span class="status">待完成</span><span class="time">截止日期：2026-12-31</span></li>`;
+  };
+  const noListRequests = requests.length;
+  click('#xxt-btnBatchHomework');
+  await tick();
+  check('未打开课程作业页时不猜接口地址并说明如何继续', $('#xxt-batch-note').textContent.includes('先在课程导航中点开“作业”') &&
+    requests.length === noListRequests);
+  click('#xxt-batch-close');
+  const homeworkListUrl = new URL('/mooc2/work/list', 'https://mooc1.chaoxing.com');
+  homeworkListUrl.search = new URLSearchParams({ courseId, classId: clazzId, cpi: value('cpi'), ut: 's', enc: 'LIST-SIGNATURE' }).toString();
+  const listFrame = w.document.createElement('iframe');
+  listFrame.setAttribute('src', homeworkListUrl.href);
+  w.document.body.appendChild(listFrame);
+  w.homeworkListHtml = '<ul>' + homeworkRow('49910728', 'answer-1', '第一份练习') +
+    homeworkRow('49910728', 'answer-2', '第二份练习') + homeworkRow('49910728', 'answer-2', '重复入口') +
+    '<li role="link" data="{&quot;url&quot;:&quot;https://example.org/mooc-ans/mooc2/work/task?workId=external&quot;}"><p>外部作业</p></li>' +
+    homeworkRow('99999999', 'wrong-course', '其他课程作业', '99999999') + '</ul>';
+  click('#xxt-btnBatchHomework');
+  await tick();
+  check('作业列表从当前课程 iframe 官方地址读取并去重', api.entries.length === 2 &&
+    api.entries[0].label === '第一份练习' && api.entries[0].workUrl.includes('SYNTHETIC-answer-1') &&
+    $('#xxt-batch-title').textContent === '选择作业' && $('#xxt-batch-mode').classList.contains('xxt-hidden'));
+  $('[data-batch-select="0"]')?.click();
+  requests.length = 0;
+  await api.startBatchHomeworkExtraction({ confirmed: true });
+  check('只请求勾选的官方作业详情并提取题目', api.data?.total === 4 && api.data.title === '戏剧学－作业' &&
+    requests.length === 1 && requests[0].method === 'GET' && requests[0].url.searchParams.get('workId') === '49910728' &&
+    requests[0].url.searchParams.get('enc') === 'SYNTHETIC-answer-2' && requests[0].url.pathname === '/mooc-ans/mooc2/work/task' &&
+    $('.xxt-batch-live-title').textContent === '作业提取进度');
+  check('作业详情授权链接仅保存在当前页面会话', !Array.from({ length: w.localStorage.length }, (_, i) => w.localStorage.getItem(w.localStorage.key(i)) || '')
+    .some(value => value.includes('SYNTHETIC-answer-')));
+  click('#xxt-btnBatchHomework');
+  await tick();
+  $('[data-batch-select="1"]')?.click();
+  handler = url => url.pathname === '/mooc-ans/mooc2/work/task' ? { status: 403 } : serve(url);
+  await api.startBatchHomeworkExtraction({ confirmed: true });
+  check('作业访问受限时暂停并保留当前作业进度', api.paused?.kind === 'homework' && api.paused.pauseReason.includes('403') &&
+    api.paused.nextIndex === 0 && !Array.from({ length: w.localStorage.length }, (_, i) => w.localStorage.getItem(w.localStorage.key(i)) || '')
+      .some(value => value.includes('SYNTHETIC-answer-')));
+  handler = serve;
+  await api.startBatchHomeworkExtraction({ resume: true, confirmed: true });
+  check('暂停后可继续同一份作业并生成结果', api.data?.title === '戏剧学－作业' && api.data.total === 4 && !api.paused);
+  click('#xxt-btnBatchHomework');
+  await tick();
+  $('[data-batch-select="1"]')?.click();
+  handler = url => url.pathname === '/mooc-ans/mooc2/work/task' ? null : serve(url);
+  const stoppedHomework = api.startBatchHomeworkExtraction({ confirmed: true });
+  await tick();
+  api.stopBatchExtraction();
+  await stoppedHomework;
+  check('手动暂停作业时进度详情使用作业单位', $('.xxt-batch-live-title').textContent === '作业提取进度' &&
+    $('.xxt-batch-live-detail').textContent.includes('份作业') && !$('.xxt-batch-live-detail').textContent.includes('个测验'));
+  handler = serve;
+  await api.startBatchHomeworkExtraction({ resume: true, confirmed: true });
+  check('手动暂停的单份作业仍可恢复', api.data?.total === 4 && !api.paused);
+  aborted = 0;
+  listFrame.remove();
   check('不改地址、不点击原生页面、不挂载 iframe', w.location.href === original && !w.touched && !$('iframe'));
-  check('批次完成后允许重新选择模式', !$('#xxt-batch-mode').disabled);
+  click('#xxt-btnBatchExtract');
+  await tick();
+  $('[data-batch-select="1"]')?.click();
+  check('作业批次完成后仍可打开章节提取并重新选择模式', !$('#xxt-batch-mode').disabled);
+  click('#xxt-batch-close');
   check('运行日志逐条显示，计数与条目一致', Number($('[data-batch-live-log-count]').textContent) ===
     $('[data-batch-live-log]').childElementCount && $('[data-batch-live-log]').textContent.includes('150 毫秒'));
   check('首次打开默认选中快速档，实际间隔与设置一致', $('[data-pacing="fast"]').classList.contains('active') &&
@@ -140,9 +212,10 @@ async function main() {
   handler = () => null;
   const pending = api.startBatchExtraction();
   await tick();
+  const abortedBeforeChapterPause = aborted;
   api.stopBatchExtraction();
   await pending;
-  check('暂停终止请求且保留当前章节', aborted === 3 && api.paused?.nextIndex === 0 && api.paused.failed === 0);
+  check('暂停终止请求且保留当前章节', aborted === abortedBeforeChapterPause + 1 && api.paused?.nextIndex === 0 && api.paused.failed === 0);
   handler = () => ({ status: 429 });
   await api.startBatchExtraction({ resume: true });
   check('限流停止，不推进或误报失败', api.paused?.nextIndex === 0 && api.paused.failed === 0 && api.paused.pauseReason.includes('429'));
@@ -242,8 +315,8 @@ async function main() {
   handler = serveBoth;
   api.clearBatchResumeCooldown();
   await api.startBatchExtraction({ resume: true });
-  check('恢复后两份测验成功，不重复弹出上次的失败记录', !$('[data-fail-close]') &&
-    api.entries[0].tasks.every(t => t.state === 'done') && !$('#xxt-batch-note').textContent.includes('失败'));
+  check('恢复后两份测验成功，结果中不再保留上次失败记录', api.entries[0].tasks.every(t => t.state === 'done') &&
+    api.last.failed === 0 && !api.last.failedList?.length && !$('#xxt-batch-note').textContent.includes('失败'));
   const requestCount = requests.length;
   w.history.replaceState({}, '', '?courseId=77777&clazzid=88888');
   await api.startBatchExtraction();
@@ -260,6 +333,7 @@ async function main() {
   handler = url => url.pathname.endsWith('/cards') ? { responseText: twoWorks } : serve(url);
   requests.length = 0;
   click('[data-fail-retry]');
+  click('[data-preflight-confirm]');
   for (let i = 0; api.run && i < 100; i++) await new Promise(resolve => setTimeout(resolve, 5));
   check('重试失败章节只取之前遗漏的测验', !api.run && requests.filter(r => r.url.pathname.endsWith('/api/work'))
     .map(r => r.url.searchParams.get('workId')).join(',') === 'one');
@@ -344,6 +418,7 @@ async function main() {
   handler = series(['<p>阅读资料</p>', '<script>var x=1</script>']);
   requests.length = 0;
   click('[data-fail-retry]');
+  click('[data-preflight-confirm]');
   for (let i = 0; api.run && i < 100; i++) await new Promise(resolve => setTimeout(resolve, 5));
   check('重试只处理失败章节，成功后不再弹窗', cardReads() === 2 && requests.every(r => r.url.searchParams.get('knowledgeid') === '99999') &&
     !$('[data-fail-close]') && !$('#xxt-batch-note').textContent.includes('待核对'));
