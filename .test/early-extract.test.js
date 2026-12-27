@@ -138,11 +138,11 @@ function runScenario3() {
 
   check('函数已定义', /function pageHasQuestionIframe\(\)/.test(src), true);
   check('同源 iframe 查题目容器',
-    /doc\.querySelector\('\.questionLi, \.TiMu, \.aiArea, \.mark_item, \.u-questionItem, \.questionItem, \.Py-mian1'\)/.test(src), true);
+    /doc\.querySelector\('\.questionLi, \.TiMu, \.aiArea, \.mark_item, \.u-questionItem, \.questionItem, \.question-item, \.Py-mian1'\)/.test(src), true);
   check('跨域 iframe 看 src 提示',
     /QUESTION_IFRAME_HINT\.test\(src\)/.test(src), true);
   check('src 提示词覆盖随堂练习与测验',
-    src.includes('const QUESTION_IFRAME_HINT = /answerQuestion|quiz|mooc2\\/work|exam|test/i;'), true);
+    src.includes('const QUESTION_IFRAME_HINT = /answerQuestion|quiz|mooc2\\/work|exam|test|page\\/active\\/stuActiveList/i;'), true);
   check('排除脚本自身 UI 的 iframe',
     /isXxtOwnUiElement\(iframe\)/.test(src), true);
 
