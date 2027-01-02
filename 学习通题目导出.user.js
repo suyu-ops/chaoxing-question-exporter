@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      2.2.6
+// @version      2.2.7
 // @run-at       document-start
 // @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按官方课程列表静默批量提取作业和章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -7765,7 +7765,12 @@ label.xxt-dialog-opt {
 
   function xxtAiStorageSet(key, value) {
     try {
-      if (typeof GM_setValue === 'function') { GM_setValue(key, String(value || '')); return true; }
+      if (typeof GM_setValue === 'function') {
+        GM_setValue(key, String(value || ''));
+        // 迁移后清掉旧的后备值，避免清空订单时又读回旧订单。
+        try { localStorage.removeItem(key); } catch (e) {}
+        return true;
+      }
     } catch (e) { /* 回退到本机 localStorage */ }
     try { localStorage.setItem(key, String(value || '')); return true; } catch (e) { return false; }
   }
@@ -7782,7 +7787,9 @@ label.xxt-dialog-opt {
     } catch (e) {
       id = 'xxt_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
     }
-    xxtAiStorageSet(XXT_AI_DEVICE_STORAGE_KEY, id);
+    if (!xxtAiStorageSet(XXT_AI_DEVICE_STORAGE_KEY, id) || xxtAiStorageGet(XXT_AI_DEVICE_STORAGE_KEY) !== id) {
+      throw new Error('本机账号标识保存失败，请检查脚本存储权限后重试');
+    }
     return id;
   }
 
@@ -7802,7 +7809,7 @@ label.xxt-dialog-opt {
     return next.id;
   }
 
-  // 统一的 HTTP 层：优先 GM_xmlhttpRequest（可绕开 CORS），失败时回退 fetch。
+  // 仅在 GM 请求未发出时回退 fetch，避免重放计费请求。
   function xxtAiHttp(options = {}) {
     const { url, method = 'GET', headers = {}, body = null, timeout = 90000 } = options;
     return new Promise((resolve, reject) => {
@@ -7817,7 +7824,7 @@ label.xxt-dialog-opt {
             data: body == null ? undefined : body,
             timeout,
             onload: response => done(resolve, { status: Number(response.status) || 0, text: String(response.responseText || ''), headers: String(response.responseHeaders || '') }),
-            onerror: () => done(reject, new Error('网络请求失败，请检查 Base URL 与网络连通性')),
+            onerror: () => done(reject, new Error('连接 AI 服务失败，请检查网络后再试')),
             ontimeout: () => done(reject, new Error('请求超时（' + Math.round(timeout / 1000) + ' 秒）')),
             onabort: () => done(reject, new Error('请求已取消'))
           });
@@ -7827,7 +7834,11 @@ label.xxt-dialog-opt {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeout);
       fetch(url, { method, headers, body: body == null ? undefined : body, signal: controller.signal })
-        .then(async response => done(resolve, { status: response.status, text: await response.text(), headers: '' }))
+        .then(async response => {
+          const remaining = response.headers?.get?.('X-Credit-Remaining');
+          done(resolve, { status: response.status, text: await response.text(),
+            headers: remaining == null ? '' : 'X-Credit-Remaining: ' + remaining });
+        })
         .catch(error => done(reject, new Error(error && error.name === 'AbortError' ? '请求超时' : (error.message || '网络请求失败'))))
         .finally(() => clearTimeout(timer));
     });
@@ -7915,6 +7926,10 @@ label.xxt-dialog-opt {
       const message = parsed && parsed.error && (parsed.error.message || parsed.error.type);
       if (message) return String(message).substring(0, 200);
       if (parsed && parsed.message) return String(parsed.message).substring(0, 200);
+      if (typeof parsed?.detail === 'string') return parsed.detail.substring(0, 200);
+      if (Array.isArray(parsed?.detail)) {
+        return parsed.detail.map(item => item?.msg).filter(Boolean).join('，').slice(0, 200) || '请求参数有误';
+      }
     } catch (e) { /* 非 JSON */ }
     return raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 200);
   }
@@ -7966,7 +7981,11 @@ label.xxt-dialog-opt {
       timeout: options.timeout || 90000
     });
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`AI 请求失败（HTTP ${response.status}）：${xxtAiShortError(response.text)}`);
+      if (response.status === 402) xxtAiCreditBalance = 0;
+      if (response.status === 401) xxtAiCreditBalance = null;
+      const error = new Error(`AI 请求失败（HTTP ${response.status}）：${xxtAiShortError(response.text)}`);
+      error.status = response.status;
+      throw error;
     }
     const creditHeader = String(response.headers || '').match(/^x-credit-remaining:\s*(\d+)\s*$/im);
     if (creditHeader) xxtAiCreditBalance = Number(creditHeader[1]);
@@ -7974,8 +7993,8 @@ label.xxt-dialog-opt {
     try { parsed = JSON.parse(response.text); } catch (e) { throw new Error('AI 返回的不是 JSON'); }
     const choice = parsed && Array.isArray(parsed.choices) ? parsed.choices[0] : null;
     const content = choice && ((choice.message && choice.message.content) || choice.text) || '';
-    if (!String(content).trim()) throw new Error('AI 返回内容为空');
-    return String(content);
+    if (typeof content !== 'string' || !content.trim()) throw new Error('AI 返回内容为空或格式异常');
+    return content;
   }
 
   function xxtExtractJson(text) {
@@ -8531,12 +8550,14 @@ label.xxt-dialog-opt {
   let xxtAiSettingsDialog = null;
 
   function openAiSettings() {
-    if (xxtAiSettingsDialog) {
-      try { xxtAiSettingsDialog.overlay.remove(); } catch (e) {}
-      xxtAiSettingsDialog = null;
-    }
+    if (xxtAiSettingsDialog) xxtAiSettingsDialog.close();
+    let paymentPollTimer = 0;
     const dialog = xxtOpenDialog({
       title: 'AI 在线充值',
+      onClose() {
+        clearTimeout(paymentPollTimer);
+        xxtAiSettingsDialog = null;
+      },
       render(body, close) {
         body.innerHTML = [
           '<div style="display:grid;gap:10px;">',
@@ -8584,7 +8605,6 @@ label.xxt-dialog-opt {
         const payLink = body.querySelector('[data-ai-pay-link]');
         const orderRefreshBtn = body.querySelector('[data-ai-order-refresh]');
         const orderStatusEl = body.querySelector('[data-ai-order-status]');
-        let paymentPollTimer = 0;
         let paymentPollUntil = 0;
         let paymentPollBusy = false;
         payLink.style.display = 'none';
@@ -8666,6 +8686,7 @@ label.xxt-dialog-opt {
             return 'missing';
           }
           const data = await xxtAiPaymentOrderStatus(orderId);
+          if (!body.isConnected || orderId !== xxtAiStorageGet(XXT_AI_PENDING_ORDER_STORAGE_KEY).trim()) return 'stale';
           xxtAiCreditBalance = Number(data.balance) || 0;
           balanceEl.textContent = '账号 ' + (xxtAiAccountId || '本机设备') + ' · 剩余 AI 次数：' + xxtAiCreditBalance +
             (data.expires_at ? ' · 到期 ' + data.expires_at : ' · 长期有效');
@@ -8678,7 +8699,7 @@ label.xxt-dialog-opt {
             if (typeof window.__xxt_refresh_bank_ai === 'function') window.__xxt_refresh_bank_ai();
             return 'paid';
           }
-          orderStatusEl.textContent = quiet ? '支付页已打开，付款后会自动核验到账。' : '订单仍待支付或回调确认中，请稍后再查。';
+          if (!quiet) orderStatusEl.textContent = '订单仍待支付或回调确认中，请稍后再查。';
           if (!quiet) setStatus('暂未查到到账记录，请确认支付完成后稍等片刻。');
           return 'pending';
         };
@@ -8711,7 +8732,8 @@ label.xxt-dialog-opt {
           const paymentType = paymentTypeSelect.value;
           if (!productId || !paymentType) { setStatus('请先选择套餐和支付方式。', 'err'); return; }
           // 必须在点击事件同步阶段打开标签页，避免异步建单后被浏览器拦截。
-          const paymentTab = window.open('about:blank', '_blank');
+          let paymentTab = null;
+          try { paymentTab = window.open('about:blank', '_blank'); } catch (e) { /* 提供手动支付链接 */ }
           if (paymentTab) {
             try {
               paymentTab.document.write('<!doctype html><meta charset="utf-8"><title>正在准备支付</title><body style="font:15px system-ui;padding:36px;color:#31364a">订单创建中，支付页面马上打开…</body>');
@@ -8736,16 +8758,17 @@ label.xxt-dialog-opt {
             if (!data.order_id || !xxtAiStorageSet(XXT_AI_PENDING_ORDER_STORAGE_KEY, String(data.order_id))) {
               throw new Error('订单已创建，但无法保存订单编号。请勿重复下单，稍后重试或联系作者。');
             }
+            let opened = false;
             if (paymentTab && !paymentTab.closed) {
-              try { paymentTab.opener = null; paymentTab.location.replace(checkout.href); }
+              try { paymentTab.opener = null; paymentTab.location.replace(checkout.href); opened = true; }
               catch (e) { try { paymentTab.close(); } catch (closeError) {} }
             }
             payLink.href = checkout.href;
-            payLink.textContent = (paymentTab ? '重新打开支付页面（¥' : '打开支付页面（¥') + String(data.price || '0.00') + '）';
+            payLink.textContent = (opened ? '重新打开支付页面（¥' : '打开支付页面（¥') + String(data.price || '0.00') + '）';
             payLink.hidden = false;
             payLink.style.display = 'inline-flex';
-            orderStatusEl.textContent = paymentTab ? '订单已创建，支付页已自动打开；成功付款后本机余额自动更新。' : '订单已创建，但浏览器拦截了弹窗，请点击下方支付链接。';
-            setStatus(paymentTab ? '订单已创建，正在新标签页打开支付。' : '订单已创建，请点“打开支付页面”继续。', 'ok');
+            orderStatusEl.textContent = opened ? '订单已创建，支付页已自动打开；成功付款后本机余额自动更新。' : '订单已创建，支付页未自动打开，请点击“打开支付页面”。';
+            setStatus(opened ? '订单已创建，正在新标签页打开支付。' : '订单已创建，请点“打开支付页面”继续。', 'ok');
             startPaymentPolling();
           } catch (error) {
             if (paymentTab && !paymentTab.closed) { try { paymentTab.close(); } catch (e) {} }
@@ -8779,6 +8802,7 @@ label.xxt-dialog-opt {
             if (data.service_token && !xxtAiStorageSet(XXT_AI_TOKEN_STORAGE_KEY, data.service_token)) {
               throw new Error('激活成功，但本机无法保存账号。请检查脚本存储权限后联系作者。');
             }
+            if (!xxtAiServiceToken()) throw new Error('未收到本机账号凭据，请保留激活卡并联系作者。');
             if (data.account_id) xxtAiAccountId = String(data.account_id);
             cardInput.value = '';
             xxtAiCreditBalance = Number(data.balance) || 0;
@@ -8792,6 +8816,7 @@ label.xxt-dialog-opt {
         });
         body.querySelector('[data-ai-cancel]').addEventListener('click', close);
         setTimeout(() => {
+          if (!body.isConnected) return;
           refresh();
           loadProducts();
           const pendingOrder = xxtAiStorageGet(XXT_AI_PENDING_ORDER_STORAGE_KEY).trim();
@@ -14136,7 +14161,7 @@ label.xxt-dialog-opt {
   // 脚本版本号（与文件头 @version 保持一致）。面板标题区会显示，
   // 方便用户截图求助时你一眼能看出对方跑的是哪个版本。
   // 修改时必须与头部 @version 同步（.test/batch-de.test.js 有断言）。
-  const XXT_SCRIPT_VERSION = '2.2.6';
+  const XXT_SCRIPT_VERSION = '2.2.7';
 
   // XXT_PANEL_HTML：createPanel 里用到的静态 HTML 骨架。
   // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
@@ -20008,8 +20033,9 @@ label.xxt-dialog-opt {
 
 
     // ==================== 题库区：AI 批量处理 ====================
-    // 状态机：一次只允许一个 AI 任务运行，可随时停止；每完成一题立即写盘，
+    // 状态机：一次只允许一个 AI 任务运行，可随时停止；每 5 题和结束时保存，
     // 中途刷新页面也不会丢掉已写入的答案。
+    let bankAiSingleBusy = false;
     const bankAiRun = {
       running: false, stopped: false, total: 0, done: 0, changed: 0, failed: 0, skipped: 0,
       mode: '', lastError: ''
@@ -20042,7 +20068,7 @@ label.xxt-dialog-opt {
         const missing = collectBankRows().filter(row => !row.hasAnswer).length;
         bankAiState.textContent = `余额 ${Number.isFinite(xxtAiCreditBalance) ? xxtAiCreditBalance : '…'} 次 · 无答案 ${missing} 题`;
       }
-      const actions = bankModal.querySelector('#xxt-bank-ai-actions');
+      const actions = bankModal.querySelector('#xxt-bank-ai-tools');
       if (actions) {
         const undoCount = bankAiUndoTopCount();
         actions.querySelectorAll('button[data-ai-action]').forEach(button => {
@@ -20052,7 +20078,7 @@ label.xxt-dialog-opt {
             button.hidden = !bankAiRun.running;
           } else if (action === 'undo') {
             // 撤销按钮：有快照且不在运行中才可用，文案带上影响题数。
-            button.disabled = bankAiRun.running || !undoCount;
+            button.disabled = bankAiRun.running || bankAiSingleBusy || !undoCount;
             button.hidden = !undoCount;
             button.textContent = undoCount
               ? `↶ 撤销上次 AI 操作（影响 ${undoCount} 题）`
@@ -20061,11 +20087,11 @@ label.xxt-dialog-opt {
               ? `还原最近一次 AI 操作（${bankAiUndoStack[bankAiUndoStack.length - 1].label || 'AI 批量'}）覆盖前的题目`
               : '暂无可撤销的 AI 操作';
           } else {
-            button.disabled = bankAiRun.running;
+            button.disabled = bankAiRun.running || bankAiSingleBusy;
           }
         });
         const modeSelect = bankModal.querySelector('#xxt-bank-ai-mode');
-        if (modeSelect) modeSelect.disabled = bankAiRun.running;
+        if (modeSelect) modeSelect.disabled = bankAiRun.running || bankAiSingleBusy;
       }
       if (bankAiProgress) bankAiProgress.hidden = !bankAiRun.total;
       if (bankAiBar) bankAiBar.hidden = !bankAiRun.total;
@@ -20131,8 +20157,8 @@ label.xxt-dialog-opt {
     // （每 5 题落盘一次），这些调用共享同一层快照，撤销时一次性回滚整批。
     let bankAiUndoGroup = null;
 
-    function beginBankAiUndoGroup(mode, label) {
-      bankAiUndoGroup = { at: new Date().toISOString(), mode: mode || '', label: label || '', records: [] };
+    function beginBankAiUndoGroup(mode, label, bankId) {
+      bankAiUndoGroup = { bankId, at: new Date().toISOString(), mode: mode || '', label: label || '', records: [] };
       return bankAiUndoGroup;
     }
 
@@ -20155,35 +20181,27 @@ label.xxt-dialog-opt {
 
     // 撤销最近一层 AI 操作。返回 { restored, total, label }；无快照时返回 null。
     function undoLastBankAiOperation() {
-      const group = bankAiUndoStack.pop();
+      const group = bankAiUndoStack[bankAiUndoStack.length - 1];
       if (!group || !group.records.length) return null;
       const state = loadQuestionBankState();
-      const active = state.banks.find(bank => bank.id === state.activeBankId) || state.banks[0];
-      if (!active) return null;
+      const active = state.banks.find(bank => bank.id === group.bankId);
+      if (!active) { bankAiUndoStack.pop(); return null; }
       const restored = restoreBankAiUndoRecords(active, group.records);
       active.updatedAt = new Date().toISOString();
       saveQuestionBankState(state);
+      bankAiUndoStack.pop();
       return { restored, total: group.records.length, label: group.label || group.mode };
     }
 
     function applyAiAnswerToBankQuestions(entries, options = {}) {
       const state = loadQuestionBankState();
-      const active = state.banks.find(bank => bank.id === state.activeBankId) || state.banks[0];
-      if (!active) return;
+      const active = state.banks.find(bank => bank.id === (options.bankId || state.activeBankId));
+      if (!active) throw new Error('原题库已删除，未写入 AI 结果');
 
       // 先快照再改写：必须早于 applyAiReclassification（它会 splice 移动题目）。
       // 批量时多次调用共用同一层（bankAiUndoGroup），单题操作则各自一层立即入栈。
-      if (options.undoMode !== false) {
-        const records = captureBankAiUndoRecords(active, entries);
-        if (records.length) {
-          if (bankAiUndoGroup) {
-            bankAiUndoGroup.records.push(...records);
-          } else {
-            beginBankAiUndoGroup(options.undoMode || '', options.undoLabel || '').records.push(...records);
-            commitBankAiUndoGroup();
-          }
-        }
-      }
+      const records = options.undoMode === false ? [] : captureBankAiUndoRecords(active, entries);
+      if (options.undoMode !== false && !records.length) return 0;
 
       // 归类条目单独处理（涉及跨槽位移动），其余按原逻辑原地更新。
       const reclassifyEntries = entries.filter(entry => entry.reclassifyTo);
@@ -20229,8 +20247,20 @@ label.xxt-dialog-opt {
         if (question.aiReview) delete question.aiReview;
       });
       active.updatedAt = new Date().toISOString();
-      saveQuestionBankState(state);
+      try { saveQuestionBankState(state); }
+      catch (error) {
+        restoreBankAiUndoRecords(active, records);
+        throw error;
+      }
+      if (records.length) {
+        if (bankAiUndoGroup) bankAiUndoGroup.records.push(...records);
+        else {
+          beginBankAiUndoGroup(options.undoMode || '', options.undoLabel || '', active.id).records.push(...records);
+          commitBankAiUndoGroup();
+        }
+      }
       refreshBankModal();
+      return records.length;
     }
 
     // 撤销最近一次 AI 操作（批量或单题）。AI 批量除「一键审核全部题目」外
@@ -20243,7 +20273,8 @@ label.xxt-dialog-opt {
         return;
       }
       const top = bankAiUndoStack[bankAiUndoStack.length - 1];
-      const what = top.label || 'AI 操作';
+      const target = loadQuestionBankState().banks.find(bank => bank.id === top.bankId);
+      const what = (target ? target.name + ' · ' : '') + (top.label || 'AI 操作');
       if (!confirm(`将撤销「${what}」，把 ${count} 道题恢复到 AI 覆盖之前的状态（答案、解析、题型都会还原）。\n\n撤销后不可再次还原这一步，是否继续？`)) {
         return;
       }
@@ -20269,7 +20300,7 @@ label.xxt-dialog-opt {
 
     // mode: 'fill-missing' | 'review-all' | 'fix-selected'
     async function runBankAiBatch(mode) {
-      if (bankAiRun.running) return;
+      if (bankAiRun.running || bankAiSingleBusy) return;
       const configHint = xxtAiConfigHint();
       if (configHint) {
         showStatus(els, configHint, 'warn');
@@ -20333,10 +20364,25 @@ label.xxt-dialog-opt {
         'classify': '补全待分类题型和答案',
         'review-all': '重新审核全部题目',
         'fix-selected': '重做勾选题答案（并尝试补解析）'
-      }[mode] || mode);
+      }[mode] || mode, targets[0].bankId);
+
+      // 一次写入最多 5 题。只统计成功保存的结果，出错后不再派发新请求。
+      let stopReason = '';
+      const flushWrites = () => {
+        if (!pendingWrites.length) return;
+        const entries = pendingWrites.splice(0);
+        try {
+          const saved = applyAiAnswerToBankQuestions(entries, { reviewThreshold, bankId: targets[0].bankId });
+          bankAiRun.changed += saved;
+          bankAiRun.skipped += entries.length - saved;
+        } catch (error) {
+          bankAiRun.failed += entries.length;
+          stopReason = bankAiRun.lastError = error.message;
+        }
+      };
 
       const worker = async () => {
-        while (!bankAiRun.stopped && cursor < targets.length) {
+        while (!bankAiRun.stopped && !stopReason && cursor < targets.length) {
           const row = targets[cursor++];
           // 提交条目时固定带上题目对象与稳定身份：中途落盘会重建题目对象，
           // 只靠下标会在第二批之后全部错位（详见 locateBankQuestionIndex）。
@@ -20361,7 +20407,6 @@ label.xxt-dialog-opt {
                   confidence: result.confidence,
                   reason: result.reason
                 });
-                bankAiRun.changed++;
               }
             } else if (mode === 'fill-explanation') {
               // 只补解析：不动答案，避免覆盖用户已有的正确答案。
@@ -20376,7 +20421,6 @@ label.xxt-dialog-opt {
                   explanation: result.explanation,
                   confidence: result.confidence
                 });
-                bankAiRun.changed++;
               }
             } else {
               const result = await xxtAiAnswerQuestion(row.question, row.type);
@@ -20390,45 +20434,37 @@ label.xxt-dialog-opt {
                   explanation: result.explanation,
                   confidence: result.confidence
                 });
-                bankAiRun.changed++;
               }
             }
           } catch (error) {
             bankAiRun.failed++;
             bankAiRun.lastError = error && error.message ? error.message : String(error);
-            // 403/401/404 多是配置问题，继续请求只会白烧时间。
-            if (/HTTP (401|403|404)/.test(bankAiRun.lastError)) bankAiRun.stopped = true;
+            if ([401, 402, 403, 404].includes(error?.status)) stopReason = bankAiRun.lastError;
           }
           bankAiRun.done++;
+          if (pendingWrites.length >= 5) flushWrites();
           setBankAiProgress(
             `已处理 ${bankAiRun.done} / ${bankAiRun.total} · 写入 ${bankAiRun.changed} · 跳过 ${bankAiRun.skipped} · 失败 ${bankAiRun.failed}` +
-            (bankAiRun.lastError ? `\n最近错误：${bankAiRun.lastError}` : ''),
+            (bankAiRun.lastError ? `\n最近错误：${stopReason || bankAiRun.lastError}` : ''),
             bankAiRun.done / bankAiRun.total
           );
-          // 每 5 题落盘一次，既能持续保存，又不会频繁写 GM 存储。
-          if (pendingWrites.length >= 5) {
-            const batchWrites = pendingWrites.splice(0, pendingWrites.length);
-            try { applyAiAnswerToBankQuestions(batchWrites, { reviewThreshold }); } catch (e) { bankAiRun.lastError = e.message; }
-          }
         }
       };
 
       try {
         await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, worker));
       } finally {
-        if (pendingWrites.length) {
-          try { applyAiAnswerToBankQuestions(pendingWrites.splice(0, pendingWrites.length), { reviewThreshold }); } catch (e) { bankAiRun.lastError = e.message; }
-        }
+        flushWrites();
         commitBankAiUndoGroup();
         bankAiRun.running = false;
-        renderBankAiState();
         refreshBankModal();
+        if (bankAiRun.done > 1) void refreshBankAiAccountStatus();
       }
 
       const verb = mode === 'fill-explanation' ? '补解析' : '写入';
       const summary = `AI 处理完成：${verb} ${bankAiRun.changed} 题，跳过 ${bankAiRun.skipped} 题，失败 ${bankAiRun.failed} 题` +
-        (bankAiRun.stopped ? '（已手动停止）' : '') +
-        (bankAiRun.lastError ? `\n最近错误：${bankAiRun.lastError}` : '');
+        (stopReason ? '（已自动停止）' : bankAiRun.stopped ? '（已手动停止）' : '') +
+        (bankAiRun.lastError ? `\n最近错误：${stopReason || bankAiRun.lastError}` : '');
       setBankAiProgress(summary, 1);
       showStatus(els, summary.replace(/\n/g, ' '), bankAiRun.failed ? 'warn' : 'ok');
     }
@@ -20439,7 +20475,7 @@ label.xxt-dialog-opt {
     // 驳回 = 只清标记，题库原答案不动。
     function findBankReviewTargets(bankId, type, index) {
       const state = loadQuestionBankState();
-      const bank = (state.banks || []).find(item => item.id === bankId) || getActiveQuestionBank();
+      const bank = (state.banks || []).find(item => item.id === bankId);
       if (!bank) return null;
       const list = Array.isArray(bank.results[type]) ? bank.results[type] : [];
       const question = list[index];
@@ -20467,7 +20503,7 @@ label.xxt-dialog-opt {
             answer: proposed,
             explanation: '',
             confidence: review.confidence
-          }], { undoMode: 'review-accept', undoLabel: `采纳待审核答案（第 ${index + 1} 题）` });
+          }], { bankId: bank.id, undoMode: 'review-accept', undoLabel: `采纳待审核答案（第 ${index + 1} 题）` });
           showStatus(els, `已采纳第 ${index + 1} 题的 AI 答案：${proposed}`, 'ok');
           return;
         }
@@ -20534,12 +20570,12 @@ label.xxt-dialog-opt {
     }
 
     // 单题：立即请求 AI 并回写（带预览确认，避免误覆盖已有答案）。
-    async function runBankAiBatchForSingle(type, index) {
+    async function runBankAiBatchForSingle(bank, type, index) {
       const configHint = xxtAiConfigHint();
       if (configHint) { showStatus(els, configHint, 'warn'); openAiSettings(); return; }
-      const bank = getActiveQuestionBank();
       const question = bank && bank.results[type] && bank.results[type][index];
       if (!question) return;
+      const identity = bankQuestionIdentity(type, question);
       const previous = String(question.correctAnswer || richTextOnly(answerContent(question)) || '').trim();
       setBankAiProgress(`正在请求 AI 处理第 ${index + 1} 题…`, 0.4);
       showStatus(els, `AI 正在处理第 ${index + 1} 题…`, 'loading');
@@ -20558,9 +20594,10 @@ label.xxt-dialog-opt {
           showStatus(els, '已取消，题库未修改', 'warn');
           return;
         }
-        applyAiAnswerToBankQuestions([{ type, index, answer: result.answer, explanation: result.explanation, confidence: result.confidence }], {
-          undoMode: 'single-answer', undoLabel: `单题写入答案（第 ${index + 1} 题）`
+        const saved = applyAiAnswerToBankQuestions([{ type, index, identity, answer: result.answer, explanation: result.explanation, confidence: result.confidence }], {
+          bankId: bank.id, undoMode: 'single-answer', undoLabel: `单题写入答案（第 ${index + 1} 题）`
         });
+        if (!saved) throw new Error('原题已变更，未写入答案');
         showStatus(els, `第 ${index + 1} 题已写入 AI 答案：${result.answer}`, 'ok');
       } catch (error) {
         setBankAiProgress(`AI 处理失败：${error.message || error}`, 0);
@@ -20569,22 +20606,23 @@ label.xxt-dialog-opt {
     }
 
     // 单题只补解析：不动答案。
-    async function runBankAiExplainForSingle(type, index) {
+    async function runBankAiExplainForSingle(bank, type, index) {
       const configHint = xxtAiConfigHint();
       if (configHint) { showStatus(els, configHint, 'warn'); openAiSettings(); return; }
-      const bank = getActiveQuestionBank();
       const question = bank && bank.results[type] && bank.results[type][index];
       if (!question) return;
+      const identity = bankQuestionIdentity(type, question);
       setBankAiProgress(`正在为该题生成解析…`, 0.4);
       showStatus(els, `AI 正在为第 ${index + 1} 题生成解析…`, 'loading');
       try {
         const result = await xxtAiExplainQuestion(question, type);
         if (!result.explanation) throw new Error('AI 未能生成解析，建议人工补充');
         setBankAiProgress('', 1);
-        applyAiAnswerToBankQuestions([{
-          type, index, explanationOnly: true,
+        const saved = applyAiAnswerToBankQuestions([{
+          type, index, identity, explanationOnly: true,
           explanation: result.explanation, confidence: result.confidence
-        }], { undoMode: 'single-explanation', undoLabel: `单题补解析（第 ${index + 1} 题）` });
+        }], { bankId: bank.id, undoMode: 'single-explanation', undoLabel: `单题补解析（第 ${index + 1} 题）` });
+        if (!saved) throw new Error('原题已变更，未写入解析');
         showStatus(els, `第 ${index + 1} 题解析已写入`, 'ok');
       } catch (error) {
         setBankAiProgress(`生成解析失败：${error.message || error}`, 0);
@@ -21438,7 +21476,7 @@ label.xxt-dialog-opt {
     });
 
     // ==================== 题库区 AI 按钮 ====================
-    bankModal.querySelector('#xxt-bank-ai-actions').addEventListener('click', event => {
+    bankModal.querySelector('#xxt-bank-ai-tools').addEventListener('click', event => {
       const button = event.target.closest('button[data-ai-action]');
       if (!button) return;
       const action = button.dataset.aiAction;
@@ -21534,17 +21572,29 @@ label.xxt-dialog-opt {
       const card = event.target.closest('.xxt-bank-card'); const action = event.target.closest('[data-bank-action]');
       if (!card || !action) return;
       // 全局搜索下卡片可能来自别的题库，必须按卡片上的 bankId 取库，不能直接拿当前库。
-      const bank = (loadQuestionBankState(true).banks || []).find(item => item.id === card.dataset.bankId) || getActiveQuestionBank();
+      const bank = (loadQuestionBankState(true).banks || []).find(item => item.id === card.dataset.bankId);
       const type = card.dataset.bankType; const index = Number(card.dataset.bankIndex);
       const question = bank && bank.results[type] && bank.results[type][index]; if (!question) return;
       const bankAction = action.dataset.bankAction;
+      if (['ai', 'ai-explain', 'review-accept', 'review-reject'].includes(bankAction) && (bankAiRun.running || bankAiSingleBusy)) {
+        showStatus(els, '请等当前 AI 任务结束后再操作', 'warn');
+        return;
+      }
       if (bankAction === 'review-accept') { handleBankReviewDecision(bank.id, type, index, true); return; }
       if (bankAction === 'review-reject') { handleBankReviewDecision(bank.id, type, index, false); return; }
       if (bankAction === 'edit') { openBankEditor(bank, type, index); return; }
       if (bankAction === 'load') { loadBankIntoPanel(createExtractedDataFromResults({ [type]: [question] }, [type], `${bank.name}-${type}`)); return; }
       if (bankAction === 'copy') { openBankQuestionCopyDialog(bank, type, index, question); return; }
-      if (bankAction === 'ai') { runBankAiBatchForSingle(type, index); return; }
-      if (bankAction === 'ai-explain') { runBankAiExplainForSingle(type, index); return; }
+      if (bankAction === 'ai' || bankAction === 'ai-explain') {
+        bankAiSingleBusy = true;
+        renderBankAiState();
+        const run = bankAction === 'ai' ? runBankAiBatchForSingle : runBankAiExplainForSingle;
+        run(bank, type, index).finally(() => {
+          bankAiSingleBusy = false;
+          renderBankAiState();
+        });
+        return;
+      }
       if (bankAction === 'delete') {
         if (!confirm('确定删除这道题吗？')) return;
         bank.results[type].splice(index, 1); bank.typeOrder = QUESTION_BANK_SLOTS.filter(item => bank.results[item].length); bank.updatedAt = new Date().toISOString();
@@ -21672,7 +21722,7 @@ label.xxt-dialog-opt {
         const aiBar = document.createElement('div');
         aiBar.id = 'xxt-editor-ai-bar';
         aiBar.className = 'xxt-editor-ai-bar';
-        aiBar.innerHTML = '<strong>✦ AI 补全 / 纯正</strong>' +
+        aiBar.innerHTML = '<strong>✦ AI 补全与审核</strong>' +
           '<button type="button" data-editor-ai="fill-missing">补无答案（并尝试补解析）</button>' +
           '<button type="button" data-editor-ai="fill-explanation">只补解析</button>' +
           '<button type="button" data-editor-ai="review-all">重新审核全部</button>' +
@@ -21847,7 +21897,7 @@ label.xxt-dialog-opt {
       updateEditorSelectionUI();
     }
 
-    // ==================== 在线编辑器：AI 补全 / 纯正 ====================
+    // ==================== 在线编辑器：AI 补全与审核 ====================
     function updateEditorAiBar() {
       const bar = editorModal.querySelector('#xxt-editor-ai-bar');
       if (!bar) return;
@@ -21871,6 +21921,11 @@ label.xxt-dialog-opt {
       if (!source) return null;
       const stemInput = card.querySelector('.xxt-editor-stem');
       const stemContent = editableTextToRichContent(stemInput ? stemInput.value : '', questionContent(source));
+      // 只补解析时，使用用户刚修改的答案，包括主动清空的情况。
+      const answerInput = card.querySelector('.xxt-editor-answer');
+      const correctAnswerContent = answerInput
+        ? editableTextToRichContent(answerInput.value, answerContent(source))
+        : answerContent(source);
       const options = Array.from(card.querySelectorAll('.xxt-editor-option')).map((row, i) => {
         const letter = row.dataset.letter || String.fromCharCode(65 + i);
         const content = editableTextToRichContent(row.querySelector('textarea')?.value || '', []);
@@ -21880,6 +21935,8 @@ label.xxt-dialog-opt {
         ...JSON.parse(JSON.stringify(source)),
         stem: formatRichForText(stemContent),
         stemContent,
+        correctAnswer: richTextOnly(correctAnswerContent),
+        correctAnswerContent,
         options
       };
     }
@@ -21906,6 +21963,8 @@ label.xxt-dialog-opt {
         setEditorAiTip(card, `AI 处理失败：${error && error.message ? error.message : error}`, true);
       } finally {
         if (button) button.disabled = false;
+        updateEditorAiBar();
+        renderBankAiState();
       }
     }
 
@@ -21954,8 +22013,9 @@ label.xxt-dialog-opt {
 
       let cursor = 0;
       let lastError = '';
+      let stopReason = '';
       const worker = async () => {
-        while (!editorAiRun.stopped && cursor < targets.length) {
+        while (!editorAiRun.stopped && !stopReason && cursor < targets.length) {
           const card = targets[cursor++];
           const question = readEditorCardQuestion(card);
           if (!question) { editorAiRun.skipped++; continue; }
@@ -21988,8 +22048,7 @@ label.xxt-dialog-opt {
             editorAiRun.failed++;
             lastError = error && error.message ? error.message : String(error);
             setEditorAiTip(card, `AI 处理失败：${lastError}`, true);
-            // 认证/地址错误没必要继续烧额度。
-            if (/HTTP (401|403|404)/.test(lastError)) editorAiRun.stopped = true;
+            if ([401, 402, 403, 404].includes(error?.status)) stopReason = lastError;
           } finally {
             if (button) button.disabled = false;
           }
@@ -22009,10 +22068,13 @@ label.xxt-dialog-opt {
         editorAiRun.running = false;
         updateEditorAiBar();
         updateEditorSelectionUI();
+        renderBankAiState();
       }
 
       const summary = `AI 完成：填入 ${editorAiRun.changed} 题，跳过 ${editorAiRun.skipped} 题，失败 ${editorAiRun.failed} 题` +
-        (editorAiRun.stopped ? '（已停止）' : '') + '；请逐题确认后点“保存修改”生效';
+        (stopReason ? '（已自动停止）' : editorAiRun.stopped ? '（已停止）' : '') +
+        (lastError ? ' · ' + (stopReason || lastError) : '') +
+        (editorAiRun.changed ? '；请逐题确认后点“保存修改”生效' : '');
       const bar = editorModal.querySelector('#xxt-editor-ai-bar');
       const statusEl = bar && bar.querySelector('[data-editor-ai-status]');
       if (statusEl) statusEl.textContent = summary;

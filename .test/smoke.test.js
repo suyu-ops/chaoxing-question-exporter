@@ -119,7 +119,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         check('题库区有统一导出按钮', !!bankModal.querySelector('#xxt-bank-export'), true);
         check('题库区有导入题库按钮', !!bankModal.querySelector('#xxt-bank-import'), true);
         check('题库区有 AI 工具面板', !!bankModal.querySelector('#xxt-bank-ai-actions'), true);
-        check('AI 面板含补解析按钮', !!bankModal.querySelector('[data-ai-action="fill-explanation"]'), true);
+        check('AI 面板含只补解析任务', !!bankModal.querySelector('#xxt-bank-ai-mode option[value="fill-explanation"]'), true);
+        check('AI 面板含开始处理按钮', !!bankModal.querySelector('button[data-ai-action="run-selected"]'), true);
         const okBtns = bankModal.querySelectorAll('#xxt-bank-export, #xxt-bank-import, #xxt-bank-new, #xxt-bank-load');
         check('题库区按钮骨架完整', okBtns.length, 4);
       }

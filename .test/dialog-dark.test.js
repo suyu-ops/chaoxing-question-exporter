@@ -38,7 +38,9 @@ check('格式卡片用 .xxt-dialog-fmt', /label\.className = 'xxt-dialog-fmt';/.
 check('选项行用 .xxt-dialog-opt', /row\.className = 'xxt-dialog-opt';/.test(src), true);
 check('选项区用 .xxt-dialog-section', /optWrap\.className = 'xxt-dialog-section';/.test(src), true);
 check('按钮区用 .xxt-dialog-actions', /actions\.className = 'xxt-dialog-actions';/.test(src), true);
-check('AI 弹窗输入框用 .xxt-dialog-input', /class="xxt-dialog-input" data-ai-field="baseUrl"/.test(src), true);
+for (const field of ['product', 'payment-type', 'card']) {
+  check('AI 充值控件使用主题样式 ' + field, src.includes('class="xxt-dialog-input" data-ai-' + field), true);
+}
 check('AI 弹窗状态行用 .xxt-dialog-hint', /data-ai-status class="xxt-dialog-hint"/.test(src), true);
 check('setStatus 走 CSS 变量',
   /statusEl\.style\.color = tone === 'err' \? 'var\(--xxt-dlg-err\)'/.test(src), true);

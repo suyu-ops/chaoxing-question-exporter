@@ -1,7 +1,6 @@
 // 设置持久化回归测试。
 // 核心场景：localStorage 配额被历史记录撑满时，保存设置必须
 //   1) 不静默失败；2) 释放全文缓存后重试成功；3) 真的读得回来。
-// 这正是“AI 配置点了保存、重开又显示未配置”的根因。
 const fs = require('fs');
 const path = require('path');
 const { extractFunction, SRC } = require('./extract');
@@ -49,15 +48,15 @@ function makeStorage(quotaBytes) {
 
 function build(prelude) {
   const parts = [
-    prelude,
+    prelude, "let settingsSaveError = '';",
     'const SETTINGS_KEY = "xxt_settings";',
-    'const DEFAULT_SETTINGS = { theme:"auto", shortcut:{ctrl:true,shift:true,alt:false,key:"e"}, exportConfig:{format:"word",withAnswers:false,shuffle:false,bankImport:false}, enableDrag:true, rememberPanelPosition:true, panelPosition:null, floatingPositions:{}, bankThreshold:90, ai:{baseUrl:"",apiKey:"",model:"",models:[],concurrency:2,lastTestAt:"",lastTestOk:null} };'
+    'const DEFAULT_SETTINGS = { theme:"auto", shortcut:{ctrl:true,shift:true,alt:false,key:"e"}, exportConfig:{format:"word",withAnswers:false,shuffle:false,bankImport:false}, enableDrag:true, rememberPanelPosition:true, panelPosition:null, floatingPositions:{}, bankThreshold:90, ai:{concurrency:2,reviewThreshold:0} };'
   ];
-  for (const name of ['normalizeAiSettings', 'loadSettings', 'saveSettings', 'describeSettingsStorage', 'xxtNormalizeAiBaseUrl']) {
+  for (const name of ['normalizeAiSettings', 'loadSettings', 'saveSettings', 'describeSettingsStorage']) {
     parts.push(extractFunction(src, name));
   }
   parts.push('let currentSettings = loadSettings();');
-  parts.push('module.exports = { get: () => currentSettings, saveSettings, loadSettings, describeSettingsStorage, xxtNormalizeAiBaseUrl, getError: () => settingsSaveError, setToast: fn => { __toastImpl = fn; } };');
+  parts.push('module.exports = { get: () => currentSettings, saveSettings, loadSettings, describeSettingsStorage, getError: () => settingsSaveError, setToast: fn => { __toastImpl = fn; } };');
   const file = path.join(__dirname, '.build-settings.js');
   fs.writeFileSync(file, parts.join('\n\n'));
   delete require.cache[require.resolve(file)];
@@ -72,16 +71,10 @@ function build(prelude) {
   const M = build('let __toastImpl = () => {}; function showGlobalToast(msg, tone) { return __toastImpl(msg, tone); }');
   M.setToast((msg, tone) => toast.push([tone, msg]));
   const cur = M.get();
-  cur.ai = {
-    baseUrl: M.xxtNormalizeAiBaseUrl('https://api.deepseek.com'),
-    apiKey: 'sk-test123', model: 'deepseek-chat',
-    models: ['deepseek-chat'], concurrency: 2, lastTestAt: '', lastTestOk: null
-  };
+  cur.ai = { concurrency: 4, reviewThreshold: 0.7 };
   check('正常配额：保存返回 true', M.saveSettings(cur), true);
   const reloaded = M.loadSettings();
-  check('正常配额：Base URL 已补 /v1', reloaded.ai.baseUrl, 'https://api.deepseek.com/v1');
-  check('正常配额：API Key 保留', reloaded.ai.apiKey, 'sk-test123');
-  check('正常配额：模型保留', reloaded.ai.model, 'deepseek-chat');
+  check('正常配额：并发与审核阈值保留', reloaded.ai, cur.ai);
   check('正常配额：无错误', M.getError(), '');
 }
 
@@ -101,18 +94,14 @@ function build(prelude) {
   check('剩余空间已不足以写入设置', 64 * 1024 - store.used < 100, true);
 
   const cur = M.get();
-  cur.ai = {
-    baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-abcdefghijklmn',
-    model: 'gpt-4o-mini', models: [], concurrency: 2, lastTestAt: '', lastTestOk: null
-  };
+  cur.ai = { concurrency: 4, reviewThreshold: 0.7 };
   const ok = M.saveSettings(cur);
   check('配额紧张：释放全文缓存后保存成功', ok, true);
   check('配额紧张：历史题目仍在', JSON.parse(store.getItem('xxt_history')), [entry]);
   check('配额紧张：给出缓存清理提示', toast.some(t => /释放历史全文缓存/.test(t[1])), true);
 
   const reloaded = M.loadSettings();
-  check('配额紧张：AI 配置真的存住了', reloaded.ai.model, 'gpt-4o-mini');
-  check('配额紧张：API Key 存住了', reloaded.ai.apiKey, 'sk-abcdefghijklmn');
+  check('配额紧张：AI 偏好仍能读回', reloaded.ai, cur.ai);
 }
 
 // ===== 场景 3：配额太小，连设置都放不下 → 必须报错而非静默 =====
@@ -123,7 +112,7 @@ function build(prelude) {
   const toast = [];
   M.setToast((msg, tone) => toast.push([tone, msg]));
   const cur = M.get();
-  cur.ai = { baseUrl: 'https://a.com/v1', apiKey: 'k'.repeat(200), model: 'm', models: [], concurrency: 2, lastTestAt: '', lastTestOk: null };
+  cur.ai = { concurrency: 3, reviewThreshold: 0.8 };
   const ok = M.saveSettings(cur);
   check('配额极小：保存返回 false', ok, false);
   check('配额极小：记录了错误信息', /保存失败/.test(M.getError()), true);
@@ -139,10 +128,10 @@ function build(prelude) {
   };
   const M = build('let __toastImpl = () => {}; function showGlobalToast(msg, tone) { return __toastImpl(msg, tone); }');
   const cur = M.get();
-  cur.ai = { baseUrl: 'https://a.com/v1', apiKey: 'k', model: 'm', models: [], concurrency: 2, lastTestAt: '', lastTestOk: null };
+  cur.ai = { concurrency: 3, reviewThreshold: 0.8 };
   check('存储被禁用：保存返回 false', M.saveSettings(cur), false);
   check('存储被禁用：有错误信息', !!M.getError(), true);
-  check('存储被禁用：加载回退到默认值', M.loadSettings().ai.model, '');
+  check('存储被禁用：加载回退到默认值', M.loadSettings().ai, { concurrency: 2, reviewThreshold: 0 });
 }
 
 // ===== 场景 5：旧版本设置（没有 ai 字段）读取不崩 =====
@@ -155,7 +144,7 @@ function build(prelude) {
   check('旧设置：保留 theme', loaded.theme, 'dark');
   check('旧设置：保留 bankThreshold', loaded.bankThreshold, 77);
   check('旧设置：ai 补齐为默认对象', typeof loaded.ai, 'object');
-  check('旧设置：ai.baseUrl 为空串', loaded.ai.baseUrl, '');
+  check('旧设置：无自定义地址', 'baseUrl' in loaded.ai, false);
   check('旧设置：ai.concurrency 有默认值', loaded.ai.concurrency, 2);
 }
 
@@ -169,11 +158,11 @@ function build(prelude) {
   check('ai 为字符串：恢复为对象', typeof loaded.ai, 'object');
   check('ai 为字符串：字段可用', loaded.ai.concurrency, 2);
 
-  store.setItem('xxt_settings', JSON.stringify({ ai: { concurrency: 999, models: 'x' } }));
+  store.setItem('xxt_settings', JSON.stringify({ ai: { concurrency: 999, models: 'x', apiKey: 'obsolete', baseUrl: 'old', model: 'old', reviewThreshold: 0.6 } }));
   const M2 = build('let __toastImpl = () => {}; function showGlobalToast(msg, tone) { return __toastImpl(msg, tone); }');
   const loaded2 = M2.loadSettings();
   check('并发数超限被夹到 6', loaded2.ai.concurrency, 6);
-  check('models 非数组被重置', Array.isArray(loaded2.ai.models), true);
+  check('旧供应商配置从存储移除，保留偏好', JSON.parse(store.getItem('xxt_settings')).ai, { concurrency: 6, reviewThreshold: 0.6 });
 }
 
 const buildFile = path.join(__dirname, '.build-settings.js');

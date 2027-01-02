@@ -167,15 +167,17 @@ const createPanelEnd = nextAfterCp ? nextAfterCp[1].line : lines.length;
 {
   const required = [
     'xxtChooseExportOptions', 'openAiSettings',
-    'xxtAiConfigReady', 'xxtAiConfigHint', 'xxtAiListModels', 'xxtAiChat',
+    'xxtAiConfigReady', 'xxtAiConfigHint', 'xxtAiServiceToken', 'xxtAiHttp', 'xxtAiChat',
+    'xxtAiPaymentProducts', 'xxtAiCreatePaymentOrder', 'xxtAiPaymentOrderStatus',
     'saveSettings', 'loadSettings', 'describeSettingsStorage',
-    'xxtParseBankFile', 'xxtChooseExportOptions', 'showGlobalToast'
+    'xxtParseBankFile', 'showGlobalToast'
   ];
   const missing = [...new Set(required)].filter(name => !topDecls.has(name));
   check('关键依赖全部有顶层定义', missing, []);
 
   const notHoisted = [...new Set(required)].filter(name => {
     const decl = topDecls.get(name);
+    if (!decl) return false; // 缺失已由上一项单独报告
     const line = lines[decl.line - 1] || '';
     return !/^\s{2}(?:async )?function /.test(line);
   });

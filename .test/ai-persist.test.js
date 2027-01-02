@@ -1,182 +1,296 @@
-// AI 设置弹窗交互回归：模拟「填表 → 保存 → 关弹窗 → 重开」完整往返。
-// 目标：重现并防止「点了保存，再点进去又显示没配置」。
-// 需要：npm i jsdom --no-save
-let JSDOM = null;
-try { ({ JSDOM } = require('jsdom')); } catch (e) {
-  console.log('跳过：未安装 jsdom（npm i jsdom --no-save 后可运行）');
-  process.exit(0);
-}
-
-const fs = require('fs');
-const path = require('path');
-const { extractFunction, SRC } = require('./extract');
-
+// 完整脚本离线回归。真实点击充值、题库和编辑器，只模拟网络、脚本存储和新标签页。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { JSDOM } = require('jsdom');
+const { SRC } = require('./extract');
 const src = fs.readFileSync(SRC, 'utf8');
+const tick = () => new Promise(resolve => setTimeout(resolve, 10));
+const tokenKey = 'xxt_ai_service_token_v1';
+const pendingKey = 'xxt_ai_pending_order_v1';
+const requestKey = 'xxt_ai_payment_request_v1';
 
-let failed = 0;
-function brief(v) {
-  const t = JSON.stringify(v);
-  return t === undefined ? String(v) : (t.length > 140 ? t.slice(0, 140) + '…' : t);
-}
-function check(label, actual, expected) {
-  const ok = JSON.stringify(actual) === JSON.stringify(expected);
-  if (!ok) {
-    failed++;
-    console.log(`✗ ${label}\n   期望: ${brief(expected)}\n   实际: ${brief(actual)}`);
-  } else console.log(`✓ ${label}`);
-}
-
-// ---- 真实 localStorage 模拟（带配额）+ jsdom DOM ----
-const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true });
-const { window } = dom;
-global.window = window;
-global.document = window.document;
-global.Node = window.Node;
-
-const QUOTA = 5 * 1024 * 1024;
-const map = new Map();
-let used = 0;
-const size = v => Buffer.byteLength(String(v), 'utf8');
-global.localStorage = {
-  getItem: k => (map.has(k) ? map.get(k) : null),
-  setItem(k, v) {
-    const old = map.has(k) ? size(map.get(k)) : 0;
-    const next = used - old + size(v);
-    if (next > QUOTA) throw Object.assign(new Error('QuotaExceededError'), { name: 'QuotaExceededError' });
-    if (map.has(k)) map.delete(k);
-    map.set(k, String(v));
-    used = next;
-  },
-  removeItem(k) {
-    if (!map.has(k)) return;
-    used -= size(map.get(k));
-    map.delete(k);
-  }
-};
-
-// ---- 装配被测函数 ----
-function build() {
-  const parts = [
-    'let __toastImpl = () => {};',
-    'function showGlobalToast(msg, tone) { return __toastImpl(msg, tone); }',
-    'const SETTINGS_KEY = "xxt_settings";',
-    'const DEFAULT_SETTINGS = { theme:"auto", shortcut:{ctrl:true,shift:true,alt:false,key:"e"}, exportConfig:{format:"word",withAnswers:false,shuffle:false,bankImport:false}, enableDrag:true, rememberPanelPosition:true, panelPosition:null, floatingPositions:{}, bankThreshold:90, ai:{baseUrl:"",apiKey:"",model:"",models:[],concurrency:2,lastTestAt:"",lastTestOk:null} };'
-  ];
-  for (const name of ['normalizeAiSettings', 'loadSettings', 'saveSettings', 'describeSettingsStorage', 'xxtNormalizeAiBaseUrl']) {
-    parts.push(extractFunction(src, name));
-  }
-  parts.push('let currentSettings = loadSettings();');
-  parts.push('module.exports = { get: () => currentSettings, set: v => { currentSettings = v; }, saveSettings, loadSettings, describeSettingsStorage, xxtNormalizeAiBaseUrl, setToast: fn => { __toastImpl = fn; } };');
-  const file = path.join(__dirname, '.build-ai-ui.js');
-  fs.writeFileSync(file, parts.join('\n\n'));
-  delete require.cache[require.resolve(file)];
-  return require(file);
-}
-
-// ---- 模拟 AI 设置弹窗的保存逻辑（与主脚本 save() 一致）----
-function simulateDialogSave(M, form) {
-  const previousAi = { ...(M.get().ai || {}) };
-  M.get().ai = {
-    baseUrl: M.xxtNormalizeAiBaseUrl(form.baseUrl),
-    apiKey: form.apiKey,
-    model: form.model,
-    models: form.models || [],
-    concurrency: form.concurrency || 2,
-    lastTestAt: '',
-    lastTestOk: null
+function setup(gm = new Map()) {
+  const w = new JSDOM('<!doctype html><body></body>', {
+    url: 'https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork',
+    runScripts: 'outside-only', pretendToBeVisual: true
+  }).window;
+  const requests = [], errors = [], polls = new Map();
+  const $ = selector => w.document.querySelector(selector);
+  const click = selector => { assert.ok($(selector), selector); $(selector).click(); };
+  const realTimer = w.setTimeout.bind(w), clear = w.clearTimeout.bind(w);
+  let nextPoll = -1;
+  w.setTimeout = (fn, ms, ...args) => {
+    if (ms !== 4500) return realTimer(fn, ms, ...args);
+    polls.set(--nextPoll, fn);
+    return nextPoll;
   };
-  const ok = M.saveSettings(M.get());
-  // 保存失败时回滚内存中的 ai，模拟主脚本“不留脏状态”的行为。
-  if (!ok) M.get().ai = previousAi;
-  return ok;
-}
-
-// ===== 场景 1：首次配置 → 保存 → 重新加载（等价于关弹窗/刷新）=====
-{
-  const M = build();
-  const toasts = [];
-  M.setToast((m, t) => toasts.push([t, m]));
-
-  check('初始未配置', M.get().ai.model, '');
-  const ok = simulateDialogSave(M, {
-    baseUrl: 'https://api.siliconflow.cn/v1', apiKey: 'sk-abc123456', model: 'Qwen/Qwen2.5-7B-Instruct'
-  });
-  check('首次保存成功', ok, true);
-
-  // 重新加载（新模块实例，读同一个 localStorage）—— 模拟刷新页面
-  const M2 = build();
-  check('重开后 Base URL 仍在', M2.get().ai.baseUrl, 'https://api.siliconflow.cn/v1');
-  check('重开后 API Key 仍在', M2.get().ai.apiKey, 'sk-abc123456');
-  check('重开后模型仍在', M2.get().ai.model, 'Qwen/Qwen2.5-7B-Instruct');
-  check('重开后判定为已配置', !!(M2.get().ai.baseUrl && M2.get().ai.apiKey && M2.get().ai.model), true);
-}
-
-// ===== 场景 2：多次保存不互相覆盖（改模型后再重开）=====
-{
-  const M = build();
-  simulateDialogSave(M, { baseUrl: 'https://api.deepseek.com', apiKey: 'sk-first', model: 'deepseek-chat' });
-  const M2 = build();
-  const ok2 = simulateDialogSave(M2, { baseUrl: 'https://api.deepseek.com', apiKey: 'sk-first', model: 'deepseek-reasoner' });
-  check('二次保存成功', ok2, true);
-  const M3 = build();
-  check('二次保存后模型已更新', M3.get().ai.model, 'deepseek-reasoner');
-  check('二次保存后 Key 未丢', M3.get().ai.apiKey, 'sk-first');
-  check('Base URL 未丢', M3.get().ai.baseUrl, 'https://api.deepseek.com/v1');
-}
-
-// ===== 场景 3：保存失败时不写入脏状态 =====
-{
-  // 换成极小配额
-  const map2 = new Map();
-  let used2 = 0;
-  const savedStorage = global.localStorage;
-  global.localStorage = {
-    getItem: k => (map2.has(k) ? map2.get(k) : null),
-    setItem(k, v) {
-      const old = map2.has(k) ? size(map2.get(k)) : 0;
-      const next = used2 - old + size(v);
-      if (next > 60) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
-      if (map2.has(k)) map2.delete(k);
-      map2.set(k, String(v));
-      used2 = next;
-    },
-    removeItem(k) { if (map2.has(k)) { used2 -= size(map2.get(k)); map2.delete(k); } }
+  w.clearTimeout = id => polls.delete(id) || clear(id);
+  w.addEventListener('error', e => errors.push(e.message));
+  w.matchMedia = () => ({ matches: false, addEventListener() {} });
+  w.GM_getValue = (k, fallback) => gm.get(k) ?? fallback;
+  w.GM_setValue = (k, v) => gm.set(k, v);
+  w.GM_getResourceText = () => '';
+  w.open = () => null;
+  w.confirm = () => true;
+  w.fetch = async () => { errors.push('意外 fetch 请求'); throw Error('离线'); };
+  const state = { balance: 9, paid: false, chat: () => ({ answer: 'B', explanation: '示例解析', confidence: 0.9 }) };
+  w.GM_xmlhttpRequest = req => {
+    const url = new URL(req.url);
+    if (url.origin !== 'https://tiqu.suyuwk.top') errors.push(url.origin);
+    const path = url.pathname;
+    const body = req.data ? JSON.parse(req.data) : null;
+    requests.push({ path, body, headers: req.headers });
+    const send = (data, status = 200, headers = '') => req.onload({
+      status, responseText: JSON.stringify(data), responseHeaders: headers
+    });
+    if (path === '/api/announcement') return send({});
+    if (path === '/api/pay/products') return send({
+      available: true, products: [{ id: 'p1', name: '练习', quota: 9, price: '1.00' }], methods: ['alipay', 'wxpay']
+    });
+    if (path === '/api/me') return send({ balance: state.balance, account_id: 'acct' });
+    if (path === '/api/pay/orders') {
+      if (state.offline) return req.onerror();
+      return send({ order_id: 'o1', account_id: 'acct', service_token: 'mock', checkout_url: '/pay/checkout/o1' });
+    }
+    if (path === '/api/pay/orders/o1') return send({
+      order_id: 'o1', balance: state.balance, quota: 9, status: state.paid ? 'paid' : 'pending'
+    });
+    if (path === '/api/redeem') return send(state.redeem);
+    if (path === '/api/ai/chat') {
+      if (state.error) return send({ detail: '模拟错误' }, state.error);
+      if (state.invalid) return send(state.invalid);
+      const result = state.chat();
+      const complete = () => send({ choices: [{ message: { content: JSON.stringify(result) } }] },
+        200, 'X-Credit-Remaining: ' + (--state.balance) + '\r\n');
+      if (state.hold) { state.complete = complete; state.hold = false; }
+      else complete();
+      return;
+    }
+    errors.push(path);
+    send({}, 500);
   };
-  const M = build();
-  const toasts = [];
-  M.setToast((m, t) => toasts.push([t, m]));
-  const before = JSON.stringify(M.get().ai);
-  const ok = simulateDialogSave(M, { baseUrl: 'https://x.com/v1', apiKey: 'k', model: 'm' });
-  check('配额不足：保存返回 false', ok, false);
-  check('配额不足：弹出错误提示', toasts.some(t => t[0] === 'err'), true);
-  global.localStorage = savedStorage;
+  w.eval(src.replace(/\}\)\(\);\s*$/, [
+    'window.api = {createPanel, openAiSettings, xxtAiChat, loadQuestionBankState, saveQuestionBankState, makeEmptyQuestionBank,',
+    'get balance() { return xxtAiCreditBalance; },',
+    'setData(results) { resetExportQuestionSelection(); extractedData = createExtractedDataFromResults(results, Object.keys(results), "示例");',
+    'renderStats({ stat: document.getElementById("xxt-stat") }); } };',
+    '})();'
+  ].join('\n')));
+  w.api.createPanel();
+  return { w, api: w.api, $, click, state, gm, polls, requests, errors,
+    chats: () => requests.filter(r => r.path === '/api/ai/chat') };
 }
 
-// ===== 场景 4：models 列表持久化 =====
-{
-  const M = build();
-  simulateDialogSave(M, {
-    baseUrl: 'https://api.openai.com', apiKey: 'sk-x', model: 'gpt-4o-mini',
-    models: ['gpt-4o', 'gpt-4o-mini', 'o1-mini']
-  });
-  const M2 = build();
-  check('模型列表持久化', M2.get().ai.models, ['gpt-4o', 'gpt-4o-mini', 'o1-mini']);
+async function payment(ctx) {
+  const { w, $, click, gm, state, requests, chats, polls } = ctx;
+  click('#xxt-bankBtn');
+  click('[data-ai-action="run-selected"]');
+  await tick();
+  assert.equal(chats().length, 0);
+  assert.match($('[data-ai-balance]').textContent, /尚未充值/);
+  assert.equal($('[data-ai-product]').value, 'p1');
+  assert.equal($('[data-ai-payment-type]').options.length, 2);
+  $('[data-ai-payment-type]').value = 'wxpay';
+  state.offline = true;
+  click('[data-ai-create-order]');
+  await tick();
+  assert.match($('[data-ai-status]').textContent, /网络/);
+  const first = JSON.parse(gm.get(requestKey));
+  state.offline = false;
+  w.open = () => ({ document: { write() {}, close() {} }, location: { replace() { throw Error('blocked'); } }, close() {} });
+  click('[data-ai-create-order]');
+  await tick();
+  const orders = requests.filter(r => r.path === '/api/pay/orders');
+  assert.equal(orders.length, 2);
+  assert.equal(orders[0].headers['X-Request-ID'], first.id);
+  assert.equal(orders[1].headers['X-Request-ID'], first.id);
+  assert.equal(orders[1].body.payment_type, 'wxpay');
+  assert.equal(orders[1].body.device_id, orders[0].body.device_id);
+  assert.equal(gm.get(tokenKey), 'mock');
+  assert.equal(gm.get(pendingKey), 'o1');
+  assert.equal($('[data-ai-pay-link]').href, 'https://tiqu.suyuwk.top/pay/checkout/o1');
+  assert.equal($('[data-ai-pay-link]').hidden, false);
+  assert.match($('[data-ai-order-status]').textContent, /未自动打开/);
+  assert.equal(polls.size, 1);
+  click('[data-ai-cancel]');
+  assert.equal(polls.size, 0);
+  click('#xxt-bank-ai-account-button');
+  await tick();
+  assert.equal(polls.size, 1);
+  state.paid = true;
+  w.localStorage.setItem(pendingKey, 'old');
+  await [...polls.values()][0]();
+  assert.equal(gm.get(pendingKey), '');
+  assert.equal(gm.get(requestKey), '');
+  assert.equal(w.localStorage.getItem(pendingKey), null);
+  assert.match($('[data-ai-order-status]').textContent, /已到账/);
+  assert.equal(polls.size, 0);
+  assert.match($('#xxt-bank-ai-state').textContent, /余额 9 次/);
+  assert.equal(requests.find(r => r.path.endsWith('/orders/o1')).headers.Authorization, 'Bearer mock');
+  click('[data-ai-cancel]');
+  console.log('✓ 未充值引导、离线重试、订单幂等、手动支付链接、重开轮询与到账清理');
 }
 
-// ===== 场景 5：并发数持久化与夹紧 =====
-{
-  const M = build();
-  simulateDialogSave(M, { baseUrl: 'https://a.com', apiKey: 'k', model: 'm', concurrency: 4 });
-  const M2 = build();
-  check('并发数持久化', M2.get().ai.concurrency, 4);
-
-  const M3 = build();
-  simulateDialogSave(M3, { baseUrl: 'https://a.com', apiKey: 'k', model: 'm', concurrency: 99 });
-  const M4 = build();
-  check('超限并发被夹到 6', M4.get().ai.concurrency, 6);
+async function redeem({ w, api, $, click, gm, state, requests }) {
+  api.openAiSettings();
+  api.openAiSettings();
+  await tick();
+  assert.equal(requests.filter(r => r.path === '/api/pay/products').length, 1);
+  state.redeem = { balance: 9 };
+  $('[data-ai-card]').value = 'test';
+  click('[data-ai-redeem]');
+  await tick();
+  assert.match($('[data-ai-status]').textContent, /凭据/);
+  assert.equal($('[data-ai-card]').value, 'test');
+  state.redeem = { balance: 9, account_id: 'acct', service_token: 'mock' };
+  click('[data-ai-redeem]');
+  await tick();
+  assert.equal(gm.get(tokenKey), 'mock');
+  assert.equal($('[data-ai-card]').value, '');
+  assert.match($('[data-ai-balance]').textContent, /acct.*9/);
+  state.redeem = { balance: 12, account_id: 'acct', service_token: null };
+  $('[data-ai-card]').value = 'renew';
+  click('[data-ai-redeem]');
+  await tick();
+  assert.equal(requests.filter(r => r.path === '/api/redeem').at(-1).headers.Authorization, 'Bearer mock');
+  assert.match($('[data-ai-balance]').textContent, /acct.*12/);
+  w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
+  assert.equal($('[data-ai-card]'), null);
+  console.log('✓ 激活卡缺凭据、首次兑换、续充共用账号、重复打开与 Esc 关闭');
 }
 
-const f = path.join(__dirname, '.build-ai-ui.js');
-try { fs.unlinkSync(f); } catch (e) {}
-console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
-process.exit(failed ? 1 : 0);
+async function bank({ w, api, $, click, state, gm, chats }) {
+  gm.set(tokenKey, 'mock');
+  const a = api.makeEmptyQuestionBank('A库'), b = api.makeEmptyQuestionBank('B库');
+  a.results.单选 = [{ stem: '第一道', correctAnswer: 'A' }, { stem: '第二道', explanation: '保留' }];
+  b.results.单选 = [{ stem: '另一题库', correctAnswer: 'C' }];
+  a.typeOrder = b.typeOrder = ['单选'];
+  api.saveQuestionBankState({ activeBankId: a.id, banks: [a, b] });
+  const read = i => api.loadQuestionBankState(true).banks[i].results.单选[0];
+  click('#xxt-bankBtn');
+  await tick();
+  const mode = $('#xxt-bank-ai-mode');
+  mode.value = 'fill-explanation';
+  click('[data-ai-action="run-selected"]');
+  await tick();
+  assert.equal(chats().length, 1);
+  assert.match(chats()[0].body.messages[1].content, /正确答案：A/);
+  assert.equal(read(0).correctAnswer, 'A');
+  assert.equal(read(0).explanation, '示例解析');
+  assert.match($('#xxt-bank-ai-state').textContent, /余额 8 次/);
+  assert.equal($('[data-ai-action="undo"]').hidden, false);
+  click('[data-ai-action="undo"]');
+  assert.ok(!read(0).explanation);
+  click('[data-ai-action="review-queue"]');
+  assert.equal($('#xxt-bank-status-filter').value, 'review');
+  $('#xxt-bank-status-filter').value = '';
+  $('#xxt-bank-scope-filter').value = 'all';
+  $('#xxt-bank-scope-filter').dispatchEvent(new w.Event('change'));
+  click('[data-bank-id="' + b.id + '"] [data-bank-action="ai-explain"]');
+  await tick();
+  assert.match(chats().at(-1).body.messages[1].content, /另一题库/);
+  assert.equal(read(1).explanation, '示例解析');
+  assert.ok(!read(0).explanation);
+  click('[data-ai-action="undo"]');
+  assert.ok(!read(1).explanation);
+  assert.equal(read(1).correctAnswer, 'C');
+  console.log('✓ 实际执行只补缺失解析、保留答案、撤销、待审核和跨题库单题写回');
+  $('#xxt-bank-scope-filter').value = 'bank';
+  const current = api.loadQuestionBankState();
+  current.banks[0].results.单选 = Array.from({ length: 8 }, (_, i) => ({ stem: '待处理题' + i }));
+  api.saveQuestionBankState(current);
+  mode.value = 'fill-missing';
+  state.error = 402;
+  const before = chats().length;
+  click('[data-ai-action="run-selected"]');
+  await tick();
+  assert.equal(chats().length - before, 2);
+  assert.match($('#xxt-bank-ai-progress').textContent, /自动停止.*\s*最近错误：.*HTTP 402.*模拟错误/);
+  assert.ok(!read(0).correctAnswer);
+  console.log('✓ 余额耗尽只处理已发出的两个并发请求，后续六题停止');
+  click('#xxt-bank-close');
+  api.setData({ 单选: current.banks[0].results.单选 });
+  click('#xxt-btnEdit');
+  click('[data-editor-ai="fill-missing"]');
+  await tick();
+  assert.equal(chats().length - before, 4);
+  assert.match($('[data-editor-ai-status]').textContent, /自动停止.*HTTP 402/);
+  state.error = 0;
+  click('[data-editor-ai-one]');
+  await tick();
+  assert.equal($('.xxt-editor-answer').value, 'B');
+  assert.equal($('.xxt-editor-explanation').value, '示例解析');
+  assert.match($('[data-editor-ai-status]').textContent, /剩余 6 次/);
+  const second = w.document.querySelectorAll('.xxt-editor-answer')[1];
+  second.value = 'C';
+  second.dispatchEvent(new w.Event('input', { bubbles: true }));
+  const start = chats().length;
+  click('[data-editor-ai="fill-explanation"]');
+  await tick();
+  assert.match(chats()[start].body.messages[1].content, /正确答案：C/);
+  assert.equal(second.value, 'C');
+  console.log('✓ 编辑器余额不足自动停止、单题填入答案与解析并显示剩余次数');
+}
+
+async function concurrent({ api, $, click, state, gm, chats }) {
+  gm.set(tokenKey, 'mock');
+  const a = api.makeEmptyQuestionBank('原题库'), b = api.makeEmptyQuestionBank('另一库');
+  for (const bank of [a, b]) {
+    bank.results.单选 = Array.from({ length: 5 }, (_, i) => ({ stem: '相同题干' + i }));
+    bank.typeOrder = ['单选'];
+  }
+  api.saveQuestionBankState({ activeBankId: a.id, banks: [a, b] });
+  click('#xxt-bankBtn');
+  await tick();
+  state.balance = 1;
+  state.hold = true;
+  state.chat = () => { state.error = 402; return { answer: 'C', confidence: 1 }; };
+  click('[data-ai-action="run-selected"]');
+  await tick();
+  assert.equal(chats().length, 2);
+  const current = api.loadQuestionBankState();
+  current.activeBankId = b.id;
+  api.saveQuestionBankState(current);
+  state.complete();
+  await tick();
+  const saved = api.loadQuestionBankState(true);
+  assert.equal(saved.banks[0].results.单选[0].correctAnswer, 'C');
+  assert.equal(saved.banks[1].results.单选[0].correctAnswer, '');
+  assert.match($('#xxt-bank-ai-progress').textContent, /写入 1 题.*失败 1 题.*自动停止/);
+  click('[data-ai-action="undo"]');
+  assert.equal(api.loadQuestionBankState(true).banks[0].results.单选[0].correctAnswer, '');
+  console.log('✓ 并发请求先报 402，后返回的有效结果仍写入原题库，切库后可撤销');
+}
+
+async function transport({ w, api, state, gm, chats }) {
+  await assert.rejects(api.xxtAiChat([]), /充值/);
+  assert.equal(chats().length, 0);
+  gm.set(tokenKey, 'mock');
+  for (const code of [401, 402, 503]) {
+    state.error = code;
+    await assert.rejects(api.xxtAiChat([]), e => e.status === code && e.message.endsWith('模拟错误'));
+  }
+  assert.equal(new Set(chats().map(r => r.headers['X-Request-ID'])).size, 3);
+  state.error = 0;
+  state.invalid = { choices: [] };
+  await assert.rejects(api.xxtAiChat([]), /内容为空/);
+  state.invalid = { choices: [{ message: { content: {} } }] };
+  await assert.rejects(api.xxtAiChat([]), /格式异常/);
+  w.GM_xmlhttpRequest = undefined;
+  w.fetch = async () => new Response('bad');
+  await assert.rejects(api.xxtAiChat([]), /JSON/);
+  w.fetch = async () => new Response(JSON.stringify({ choices: [{ text: 'ok' }] }), { headers: { 'X-Credit-Remaining': '3' } });
+  assert.equal(await api.xxtAiChat([]), 'ok');
+  assert.equal(api.balance, 3);
+  console.log('✓ 认证、余额、服务故障、异常返回、独立请求编号与 fetch 余额头');
+}
+
+(async () => {
+  for (const run of [payment, redeem, bank, concurrent, transport]) {
+    const ctx = setup();
+    try {
+      await run(ctx);
+      assert.deepEqual(ctx.errors, []);
+    } finally { ctx.w.close(); }
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

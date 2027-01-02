@@ -7,7 +7,7 @@ const code = buildModule({
   xxtNormalizeAiAnswer: 'xxtNormalizeAiAnswer',
   xxtExtractJson: 'xxtExtractJson',
   xxtAiShortError: 'xxtAiShortError',
-  xxtNormalizeAiBaseUrl: 'xxtNormalizeAiBaseUrl',
+  normalizeAiSettings: 'normalizeAiSettings',
   xxtNormalizeType: 'xxtNormalizeType',
   xxtJudgeAnswerFromLetter: 'xxtJudgeAnswerFromLetter'
 });
@@ -24,13 +24,10 @@ function check(label, actual, expected) {
   } else console.log(`✓ ${label}`);
 }
 
-// ---- Base URL 归一化 ----
-check('补 /v1', M.xxtNormalizeAiBaseUrl('https://api.openai.com'), 'https://api.openai.com/v1');
-check('保留 /v1', M.xxtNormalizeAiBaseUrl('https://api.openai.com/v1'), 'https://api.openai.com/v1');
-check('去掉尾部斜杠', M.xxtNormalizeAiBaseUrl('https://x.com/v1/'), 'https://x.com/v1');
-check('去掉 chat/completions', M.xxtNormalizeAiBaseUrl('https://x.com/v1/chat/completions'), 'https://x.com/v1');
-check('保留 /v1beta', M.xxtNormalizeAiBaseUrl('https://x.com/v1beta'), 'https://x.com/v1beta');
-check('空值', M.xxtNormalizeAiBaseUrl(''), '');
+check('AI 设置只保留并发与待审核阈值', M.normalizeAiSettings({ baseUrl: 'old', model: 'old', apiKey: 'old' }),
+  { concurrency: 2, reviewThreshold: 0 });
+check('AI 设置限制取值范围', M.normalizeAiSettings({ concurrency: 8, reviewThreshold: 2 }),
+  { concurrency: 6, reviewThreshold: 1 });
 
 // ---- JSON 抽取 ----
 check('裸 JSON', M.xxtExtractJson('{"answer":"A"}'), { answer: 'A' });
@@ -59,6 +56,8 @@ check(
 );
 check('HTML 错误页', M.xxtAiShortError('<html><body>502 Bad Gateway</body></html>'), '502 Bad Gateway');
 check('空错误', M.xxtAiShortError(''), '无返回内容');
+check('服务端错误详情', M.xxtAiShortError('{"detail":"AI 次数已用完"}'), 'AI 次数已用完');
+check('校验错误只显示消息', M.xxtAiShortError('{"detail":[{"msg":"格式错误","input":"private"}]}'), '格式错误');
 
 // ---- 功能接线检查（防止改错文件/删错按钮）----
 const roundtripSrc = fs.readFileSync(SRC, 'utf8');
@@ -67,9 +66,8 @@ check('已移除分散的导出按钮', roundtripSrc.includes('xxt-bank-export-w
 check('导入入口文案为“导入题库”', roundtripSrc.includes('>导入题库<'), true);
 check('JSON 备份带 schemaVersion', roundtripSrc.includes('schemaVersion: 1') && roundtripSrc.includes('exportedAt'), true);
 check('AI 面板存在', roundtripSrc.includes('xxt-bank-ai-actions'), true);
-check('一键获取模型存在', roundtripSrc.includes('data-ai-fetch-models'), true);
-check('AI 设置提供 API Key 获取入口', roundtripSrc.includes('https://sub.suyuwk.top') && roundtripSrc.includes('data-ai-channel-link'), true);
-check('第三方入口在新标签页打开并限制 opener', /data-ai-channel-link[\s\S]{0,220}target="_blank"[\s\S]{0,220}rel="noopener noreferrer"/.test(roundtripSrc), true);
+check('脚本不再要求选择供应商或填写 Key', /data-ai-fetch-models|data-ai-channel-link|data-ai-field="(?:apiKey|baseUrl)"/.test(roundtripSrc), false);
+check('支付链接在新标签页打开并限制 opener', /data-ai-pay-link[^>]+target="_blank"[^>]+rel="noopener noreferrer"/.test(roundtripSrc), true);
 check('未完成任务点弹层处理已接入', roundtripSrc.includes('clickBatchBlockingDialogNext'), true);
 check('批量导航调用弹层清理', roundtripSrc.includes('drainBatchBlockingDialogs'), true);
 check('导出格式弹窗包含 JSON', roundtripSrc.includes("value: 'json'"), true);

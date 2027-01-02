@@ -142,7 +142,7 @@ check('面板导出使用选项弹窗', src.includes("defaultValue: getFormat(el
 // ============ 5. 一键补解析 ============
 check('AI 有单独的补解析接口', src.includes('xxtAiExplainQuestion'), true);
 check('补解析提示词独立', src.includes('xxtBuildAiExplanationPrompt'), true);
-check('题库区有补解析按钮', src.includes('data-ai-action="fill-explanation"'), true);
+check('题库区可选择只补解析并执行', src.includes('<option value="fill-explanation">') && src.includes('data-ai-action="run-selected"'), true);
 check('编辑器有补解析按钮', src.includes('data-editor-ai="fill-explanation"'), true);
 check('题库单题可补解析', src.includes('runBankAiExplainForSingle'), true);
 check('筛选支持“无解析”', src.includes('value="no-explanation"'), true);

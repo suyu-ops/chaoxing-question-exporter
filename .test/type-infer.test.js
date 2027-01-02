@@ -159,7 +159,7 @@ const UNSURE = M.QUESTION_BANK_UNSURE;
   check('批量支持 classify 模式', src.includes("mode === 'classify'"), true);
   check('存在跨槽位移动函数', src.includes('applyAiReclassification'), true);
   check('移动时按 index 降序处理', /按原槽位分组、index 降序删除/.test(src), true);
-  check('UI 有 AI 归类按钮', src.includes('data-ai-action="classify"'), true);
+  check('UI 有 AI 归类任务', /id="xxt-bank-ai-mode"[^>]*>[^]*?<option value="classify">/.test(src), true);
   check('筛选支持待归类', src.includes('value="unsure"'), true);
   check('题库遍历用 SLOTS', src.includes('QUESTION_BANK_SLOTS.forEach(type => {'), true);
   check('导出时排除待归类', /导出时不带「待归类」/.test(src), true);
