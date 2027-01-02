@@ -10,7 +10,7 @@
 <br>
 
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0"></a>
-<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-2.2.5-7c3aed.svg" alt="Version 2.2.5"></a>
+<a href="./学习通题目导出.user.js"><img src="https://img.shields.io/badge/version-2.2.6-7c3aed.svg" alt="Version 2.2.6"></a>
 <img src="https://img.shields.io/badge/lines-22380-6366f1.svg" alt="22380 lines">
 <img src="https://img.shields.io/badge/assertions-1774-059669.svg" alt="1774 assertions">
 <img src="https://img.shields.io/badge/formats-DOCX%20%7C%20PDF%20%7C%20MD%20%7C%20TXT%20%7C%20JSON-f59e0b.svg" alt="formats">
@@ -83,8 +83,8 @@
 
 | 指标 | 数值 | 说明 |
 | --- | ---: | --- |
-| 脚本行数 | **22,380** | 单文件，无构建步骤、无打包工具、无 `package.json` |
-| 文件体积 | **1145 KiB** | 字体解析与哈希依赖已内嵌源码；DOCX / PDF 导出库仍按需从 CDN 加载（见脚本头 `@require`） |
+| 脚本行数 | **23,496** | 单文件，无构建步骤、无打包工具、无 `package.json` |
+| 文件体积 | **约 1,214 KiB** | 字体解析与哈希依赖已内嵌源码，PDF 导出使用浏览器内置功能 |
 | 回归断言 | **1,774** | 53 个测试文件，覆盖从解析到 UI 的全链路 |
 | 导出格式 | **5** | DOCX / PDF / Markdown / TXT / JSON 备份 |
 | 导入格式 | **5** | JSON / TXT / Markdown（`.md`、`.markdown`）/ DOCX / PDF |
@@ -128,7 +128,7 @@
 | 格式 | 适用场景 |
 | --- | --- |
 | **DOCX** | 打印、交资料、继续排版。标准 OOXML，答案绿色 / 解析蓝色 |
-| **PDF** | 直接阅读分享，下载前可预览最终效果 |
+| **PDF** | 默认智能分页并自动下载一个文件。需要搜索或复制文字时，选择「原生打印」并另存为 PDF |
 | **Markdown** | Obsidian / Typora / GitHub，保留标题与列表结构 |
 | **TXT** | 最轻量，贴到任何地方都不挑格式 |
 | **JSON** | 主面板按勾选范围导出，可分别排除答案和解析。题库区导出全部题库的完整备份 |
@@ -187,7 +187,7 @@
 
 - 支持 Chrome / Edge / Firefox 等主流内核浏览器
 - 字体解密所需的 Typr.js 与 MD5 已**内嵌在源码里**，不从第三方 CDN 加载，也不会触发 Greasy Fork 对压缩代码的限制
-- DOCX 与 PDF 导出依赖脚本头部声明的公开库，首次使用请确保没有被扩展或网络策略拦截
+- DOCX 导出依赖脚本头部声明的公开库。PDF 导出无需额外加载 PDF 库
 
 ---
 
@@ -301,7 +301,7 @@ AI 补答案、补解析和审核由提取助手的云端服务提供。首次�
 
 **题干或选项是一堆乱码方块？** 加密字体没解开。控制台执行 `__xxt_font_cipher_debug` 看诊断：`reason` 会告诉你卡在哪一步。常见原因是网络不通导致映射表拉不到 —— 换网络或挂代理后刷新重试。
 
-**Word / PDF 下载失败？** 检查浏览器是否拦截自动下载或弹窗。也可以先导出 TXT 或 Markdown 验证内容正常，再回到 Word / PDF。
+**Word / PDF 下载失败？** 检查浏览器是否拦截下载。PDF 生成失败时，点击「切换原生打印」，再在打印窗口中选择「另存为 PDF」。需要反馈问题时可导出脱敏诊断。
 
 **题目数量不对？** 部分页面需要滚动或切到已批阅详情后才会完整渲染。先确认页面上实际可见多少题，多章节场景用「批量提取章节测验」。
 
@@ -319,6 +319,7 @@ AI 补答案、补解析和审核由提取助手的云端服务提供。首次�
 
 | 版本 | 类型 | 主要内容 |
 | --- | --- | --- |
+| [2.2.6](./CHANGELOG.md#226) | 修复 · 新增 | 大题库 PDF 智能分页下载、原生打印备用、内嵌图片完整保存 |
 | [2.2.5](./CHANGELOG.md#225) | 修复 · 改进 | 随堂练习 iframe 识别，服务公告持续显示且用户不可关闭 |
 | [2.2.4](./CHANGELOG.md#224) | 新增 · 修复 | 批量作业接口静默提取、独立进度名称和暂停说明 |
 | [2.2.3](./CHANGELOG.md#223) | 新增 | 面板内服务公告、多条轮播、手动切换和关闭 |

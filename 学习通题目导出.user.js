@@ -2,7 +2,7 @@
 // @name         学习通-随堂测验/章节测试/作业/考试题目一键提取导出pdf/word/txt/markdown格式文档
 // @namespace    https://tiku888.top/
 // @license      GPL-3.0
-// @version      2.2.5
+// @version      2.2.6
 // @run-at       document-start
 // @description  一键提取学习通全题型题目（作业 / 考试 / 章节测验 / 随堂练习 / 自测），支持富文本（图文混排）及 Word/PDF/TXT/MD 四种格式导出、AI 一键补全答案与解析、按官方课程列表静默批量提取作业和章节测验、题目勾选后按范围导出，答案/错题收集，独立题库区（新建/存取/编辑/手动添加/导入/四种格式导出/题库对比），暗色模式，快捷键，iframe 提取
 // @author       suyu
@@ -12,7 +12,6 @@
 // @match        *://xuexitong.com/*
 // @match        *://*.xuexitong.com/*
 // @require      https://unpkg.com/docx@8.5.0/build/index.umd.js
-// @require      https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js
 // @resource     XXT_FONT_TABLE https://cdn.ocsjs.com/resources/font/table.json
 // @grant        GM_getResourceText
 // @grant        GM_getValue
@@ -6835,7 +6834,10 @@ label.xxt-dialog-opt {
       if (part.type === 'text') return { type: 'text', text: String(part.text || '').substring(0, 20000) };
       if (part.type === 'break') return { type: 'break' };
       if (part.type === 'image' && part.url) {
-        return { type: 'image', url: String(part.url).substring(0, 4096), alt: String(part.alt || '').substring(0, 300) };
+        // 内嵌图片是完整文件，截到 URL 长度会只剩半张图。仍受题库总容量限制。
+        const raw = String(part.url);
+        const url = /^data:image\/(?:png|jpe?g|gif|bmp|webp);base64,/i.test(raw) ? raw : raw.substring(0, 4096);
+        return { type: 'image', url, alt: String(part.alt || '').substring(0, 300) };
       }
       return null;
     }).filter(Boolean));
@@ -8245,6 +8247,7 @@ label.xxt-dialog-opt {
       const formats = Array.isArray(options.formats) && options.formats.length ? options.formats : XXT_EXPORT_FORMATS;
       const state = {
         format: options.defaultValue || formats[0].value,
+        pdfMode: 'auto',
         withAnswers: options.withAnswers !== false,
         withExplanation: !!options.withExplanation,
         withWrong: !!options.withWrong,
@@ -8281,7 +8284,23 @@ label.xxt-dialog-opt {
           const list = document.createElement('div');
           list.style.cssText = 'display:grid;gap:8px;';
 
+          const pdfMode = document.createElement('label');
+          pdfMode.className = 'xxt-dialog-label';
+          pdfMode.style.cssText = 'gap:6px;font-weight:700;font-size:12px;padding:2px 4px 6px';
+          pdfMode.innerHTML = '<span>PDF 导出方式</span>' +
+            '<select class="xxt-dialog-input" data-pdf-mode>' +
+            '<option value="auto">智能分页 · 自动下载（默认）</option>' +
+            '<option value="print">原生打印 · 手动另存为 PDF</option></select>' +
+            '<span class="xxt-dialog-opt-hint"></span>';
+          const syncPdfMode = () => {
+            pdfMode.style.display = state.format === 'pdf' ? 'grid' : 'none';
+            pdfMode.querySelector('span:last-child').textContent = state.pdfMode === 'print'
+              ? '在打印窗口选择“另存为 PDF”，文字可选中和搜索。'
+              : '按题目高度分页，自动生成一个 PDF 文件。需要可复制文字时可改用原生打印。';
+          };
+          pdfMode.querySelector('select').onchange = event => { state.pdfMode = event.target.value; syncPdfMode(); };
           const paintFormats = () => {
+            syncPdfMode();
             list.querySelectorAll('label[data-fmt]').forEach(node => {
               const input = node.querySelector('input');
               // 选中态交给 CSS（.is-on），不再 JS 写死颜色 —— 那样暗色改不了。
@@ -8405,6 +8424,7 @@ label.xxt-dialog-opt {
               </span>`;
             label.addEventListener('change', () => { state.format = item.value; paintFormats(); if (showBankImport) syncBankImportLock(); });
             list.appendChild(label);
+            if (item.value === 'pdf') list.appendChild(pdfMode);
           });
           body.appendChild(list);
 
@@ -10009,6 +10029,8 @@ label.xxt-dialog-opt {
 
   function rebuildDerivedQuestionFields(q) {
     applyScoreDerivedAnswer(q);
+    // 兼容只有 images 的旧题目，避免刷新派生字段后再次把图片地址当作题干。
+    if (!hasRichContent(q.stemContent) && q.images?.length) q.stemContent = questionContent(q);
     q.stem = formatRichForText(questionContent(q));
     q.options = (q.options || []).map(opt => ({
       ...opt,
@@ -13002,7 +13024,7 @@ label.xxt-dialog-opt {
         html += '</div>';
       }
     }
-    if (withWrong) {
+    if (withWrong && (typeOrder || []).some(type => (results[type] || []).some(q => q.isWrong))) {
       html += '<div class="xxt-pdf-divider"></div><h2>错题汇总</h2>';
       globalNum = 0;
       for (const qtype of typeOrder || []) {
@@ -13031,123 +13053,311 @@ label.xxt-dialog-opt {
     return btoa(binary);
   }
 
-  function waitForPdfRenderFrame() {
-    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  // 自动下载只保留一页未压缩像素。各页 JPEG 直接拼入 Blob，避免整库位图和 Base64 副本。
+  function pdfFromJpegPages(pages, width, height) {
+    if (!pages.length) throw new Error('没有可写入的页面');
+    const parts = [], offsets = [0];
+    let size = 0;
+    // 除 JPEG 外全部使用 ASCII，字符数等于字节数，xref 必须指向准确的字节偏移。
+    function append(part) {
+      parts.push(part);
+      size += typeof part === 'string' ? part.length : part.size;
+    }
+    function object(id, ...body) {
+      offsets[id] = size;
+      append(id + ' 0 obj\n');
+      body.forEach(append);
+      append('\nendobj\n');
+    }
+    append('%PDF-1.4\n');
+    object(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    const refs = pages.map((_, i) => (4 + i * 2) + ' 0 R');
+    object(2, '<< /Type /Pages /Count ' + pages.length + ' /Kids [' + refs.join(' ') + '] /MediaBox [0 0 595.28 841.89] >>');
+    const paint = 'q\n595.28 0 0 841.89 0 0 cm\n/Im Do\nQ\n';
+    object(3, '<< /Length ' + paint.length + ' >>\nstream\n' + paint + 'endstream');
+    pages.forEach((jpeg, i) => {
+      const id = 4 + 2 * i;
+      object(id, '<< /Type /Page /Parent 2 0 R /Contents 3 0 R /Resources << /XObject << /Im ' + (id + 1) + ' 0 R >> >> >>');
+      object(id + 1, '<< /Type /XObject /Subtype /Image /Width ' + width + ' /Height ' + height +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.size + ' >>\nstream\n', jpeg, '\nendstream');
+    });
+    const xref = size;
+    append('xref\n0 ' + offsets.length + '\n0000000000 65535 f \n');
+    for (const pos of offsets.slice(1)) append(String(pos).padStart(10, '0') + ' 00000 n \n');
+    append('trailer\n<< /Size ' + offsets.length + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+    return new Blob(parts, { type: 'application/pdf' });
   }
 
-  function pdfCanvasHasContent(canvas) {
-    if (!canvas || !canvas.width || !canvas.height) return false;
-    // 只缩小检查少量像素，避免大题库导出时读取完整画布造成额外内存压力。
-    const preview = document.createElement('canvas');
-    preview.width = 160;
-    preview.height = Math.max(1, Math.min(240, Math.round(canvas.height / canvas.width * preview.width)));
-    const context = preview.getContext('2d', { willReadFrequently: true });
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, preview.width, preview.height);
-    context.drawImage(canvas, 0, 0, preview.width, preview.height);
-    const pixels = context.getImageData(0, 0, preview.width, preview.height).data;
-    let visiblePixels = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
-      // 题干、标题、分隔线或图片中任意明显非白色像素均视为内容。
-      if (pixels[i] < 238 || pixels[i + 1] < 238 || pixels[i + 2] < 238) {
-        if (++visiblePixels >= 8) return true;
+  function pdfWrapLines(ctx, text, width) {
+    const lines = [];
+    for (const paragraph of text.split(/\r?\n/)) {
+      const chars = Array.from(paragraph.trim());
+      if (!chars.length) { lines.push(''); continue; }
+      let start = 0;
+      while (start < chars.length) {
+        // 二分查找能容纳的最长前缀，限制单次测量长度，兼顾超长解析。
+        let lo = start + 1, hi = Math.min(chars.length, start + 256);
+        while (lo < hi) {
+          const mid = Math.ceil((lo + hi) / 2);
+          if (ctx.measureText(chars.slice(start, mid).join('')).width <= width) lo = mid;
+          else hi = mid - 1;
+        }
+        let end = lo;
+        if (end < chars.length) {
+          if (/[a-z0-9]/i.test(chars[end])) {
+            while (end > start && /[a-z0-9]/i.test(chars[end - 1])) end--;
+            if (end === start) end = lo;
+          }
+          if (end > start + 1 && /[，。、；：！？）】》”]/.test(chars[end])) end--;
+        }
+        lines.push(chars.slice(start, end).join('').trimEnd());
+        start = end;
+        while (start < chars.length && /\s/.test(chars[start])) start++;
       }
     }
-    return false;
+    return lines;
   }
 
-  async function generatePdf(results, typeOrder, title, withAnswers, withWrong, filename, withExplanation = false, onProgress = null) {
-    const pdfLib = window.html2pdf || (typeof html2pdf !== 'undefined' ? html2pdf : null);
-    if (typeof pdfLib !== 'function') throw new Error('PDF 组件未加载，请刷新页面后重试');
-    // 丢图计数：PDF 导出原先既不清零也不读取，导出质量报告拿不到数。
-    window.__xxt_failed_image_count = 0;
-    const report = (done, total, label) => {
-      if (typeof onProgress === 'function') { try { onProgress(done, total, label); } catch (e) { /* 进度回调失败不影响导出 */ } }
-    };
-
-    const holder = document.createElement('div');
-    // 不能用 visibility:hidden、opacity:0 或移到视口外，否则 html2canvas 在部分
-    // 学习通页面会只画出白色背景。放在当前可视区域且禁用鼠标事件，导出时仅会短暂闪过。
-    holder.style.cssText = `position:absolute;left:0;top:${Math.max(0, window.scrollY || document.documentElement.scrollTop || 0)}px;width:794px;background:#fff;z-index:2147483647;pointer-events:none;`;
-    const page = document.createElement('div');
-    page.className = 'xxt-pdf-render-root';
-    // 样式必须放进被 html2pdf 克隆的 page 内部；仅作为外层 holder 的兄弟节点时，
-    // 个别页面的克隆文档会丢失这些规则，最终就会生成整本白页 PDF。
-    page.innerHTML = `<style>
-      .xxt-pdf-render-root{all:initial;box-sizing:border-box!important;display:block!important;width:794px!important;background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;font-family:"Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif!important;font-size:14px!important;line-height:1.75!important;text-align:left!important;word-break:break-word!important}
-      .xxt-pdf-page{box-sizing:border-box!important;display:block!important;width:794px!important;min-height:0!important;padding:42px 58px 48px!important;background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;font-family:"Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif!important;font-size:14px!important;line-height:1.6!important;text-align:left!important;word-break:break-word!important}
-      .xxt-pdf-render-root,.xxt-pdf-render-root *{box-sizing:border-box!important;visibility:visible!important;opacity:1!important;filter:none!important;text-shadow:none!important;transform:none!important;color:#111!important;-webkit-text-fill-color:#111!important;font-family:"Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif!important;letter-spacing:normal!important}
-      .xxt-pdf-page div{display:block!important}.xxt-pdf-page b{font-weight:700!important}.xxt-pdf-page h1,.xxt-pdf-page h2{display:block!important;color:#111!important;-webkit-text-fill-color:#111!important}.xxt-pdf-page h1{text-align:center!important;font-size:23px!important;line-height:1.45!important;margin:0 0 28px!important;font-weight:700!important}.xxt-pdf-page h2{font-size:18px!important;line-height:1.45!important;margin:22px 0 12px!important;border-bottom:1px solid #bbb!important;padding-bottom:4px!important;font-weight:700!important}
-      .xxt-pdf-question{margin:0 0 9px!important;break-inside:auto!important;page-break-inside:auto!important}.xxt-pdf-stem{font-size:15px!important;margin-bottom:3px!important}.xxt-pdf-option{padding-left:25px!important;line-height:1.5!important}.xxt-pdf-substem{padding-left:12px!important;margin-left:6px!important;line-height:1.6!important}.xxt-pdf-answer{margin-top:4px!important;color:#b42318!important;-webkit-text-fill-color:#b42318!important}.xxt-pdf-answer *{color:#b42318!important;-webkit-text-fill-color:#b42318!important}.xxt-pdf-explanation{margin-top:3px!important;color:#2563eb!important;-webkit-text-fill-color:#2563eb!important;font-size:13px!important;line-height:1.5!important}.xxt-pdf-explanation *{color:#2563eb!important;-webkit-text-fill-color:#2563eb!important}.xxt-pdf-divider{border-top:1px solid #999!important;margin:12px 0!important}
-      .xxt-pdf-page img{display:block!important;visibility:visible!important;max-width:100%!important;max-height:360px!important;height:auto!important;margin:6px 0!important;object-fit:contain!important}
-    </style>${buildPdfHTML(results, typeOrder, title, withAnswers, withWrong, withExplanation)}`;
-    holder.appendChild(page);
-    document.body.appendChild(holder);
-
-    try {
-      // 先把题目图片转成 data URL，避免 html2canvas 受跨域响应头影响而丢图。
-      const images = Array.from(page.querySelectorAll('img'));
-      let imageDone = 0;
-      report(0, images.length, '图片');
-      await Promise.all(images.map(async img => {
-        const source = img.getAttribute('src');
-        const asset = await fetchImageAsset(source);
-        if (asset) {
-          img.src = `data:image/${asset.type === 'jpg' ? 'jpeg' : asset.type};base64,${bytesToBase64(asset.data)}`;
+  // 自动下载只解码当前一批的图片；原生打印需将所有图片嵌入独立文档。
+  async function preparePdfImages(nodes, debug, report, embed = false) {
+    let index = 0;
+    const loaded = new Map(), decoded = new WeakMap();
+    async function load(src) {
+      const asset = await fetchImageAsset(src);
+      if (!asset) return null;
+      const img = new Image();
+      img.src = 'data:image/' + (asset.type === 'jpg' ? 'jpeg' : asset.type) + ';base64,' + bytesToBase64(asset.data);
+      await decodePdfImage(img);
+      return img;
+    }
+    async function next() {
+      while (index < nodes.length) {
+        const node = nodes[index++], src = node.getAttribute('src');
+        if (!loaded.has(src)) loaded.set(src, load(src).catch(() => null));
+        const image = await loaded.get(src);
+        if (!image) {
+          node.replaceWith('〔图片加载失败〕');
+          debug.failedImages++;
+        } else if (embed) {
+          node.removeAttribute('crossorigin');
+          node.src = image.src;
         } else {
-          // 跨域图片无法读取时移除 src，避免 html2canvas 因画布污染导致整个 PDF 失败。
-          img.removeAttribute('src');
-          img.alt = '图片加载失败';
+          decoded.set(node, image);
+          node.width = image.naturalWidth;
+          node.height = image.naturalHeight;
         }
-        imageDone++;
-        report(imageDone, images.length, '图片');
-      }));
-      await Promise.all(Array.from(page.querySelectorAll('img')).map(img => new Promise(resolve => {
-        if (img.complete) return resolve();
-        img.onload = img.onerror = resolve;
-      })));
-      if (document.fonts && document.fonts.ready) await document.fonts.ready;
-      await waitForPdfRenderFrame();
-
-      const worker = pdfLib().set({
-        margin: 0, filename: filename || '学习通题目.pdf', image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: {
-          scale: 2, useCORS: true, allowTaint: false, backgroundColor: '#fff', logging: false,
-          onclone: clonedDocument => {
-            const clonedPage = clonedDocument.querySelector('.xxt-pdf-page');
-            if (clonedPage) {
-              clonedPage.style.display = 'block';
-              clonedPage.style.visibility = 'visible';
-              clonedPage.style.opacity = '1';
-              clonedPage.style.color = '#111';
-              clonedPage.style.webkitTextFillColor = '#111';
-            }
-          }
-        },
-        jsPDF: { unit: 'pt', format: 'a4', orientation: 'portrait' },
-        // legacy 模式会被学习通页面的分页样式干扰，曾导致生成数十页白页。
-        // 只让浏览器自然流式分页；逐题 avoid-all 会在每页底部留下大块空白。
-        pagebreak: { mode: ['css'] }
-      }).from(page);
-      await worker.toCanvas();
-      report(1, 1, '渲染页面');
-      const canvas = await worker.get('canvas');
-      const sourceText = (page.innerText || '').replace(/\s+/g, ' ').trim();
-      window.__xxt_pdf_debug = {
-        sourceTextLength: sourceText.length,
-        sourceWidth: Math.round(page.getBoundingClientRect().width),
-        sourceHeight: Math.round(page.getBoundingClientRect().height),
-        canvasWidth: canvas && canvas.width || 0,
-        canvasHeight: canvas && canvas.height || 0,
-        hasContent: pdfCanvasHasContent(canvas)
-      };
-      if (!sourceText || !window.__xxt_pdf_debug.hasContent) {
-        throw new Error('页面渲染为空，已阻止下载空白 PDF。请刷新学习通页面后重试；若仍失败，请将 window.__xxt_pdf_debug 的内容反馈给我');
+        report(++debug.processedImages, debug.imageCount, '加载图片');
       }
-      report(1, 1, '写入 PDF');
-      await worker.toPdf().save();
+    }
+    await Promise.all(Array.from({length: Math.min(5, nodes.length)}, next));
+    return decoded;
+  }
+
+  async function decodePdfImage(img) {
+    let timer;
+    try {
+      await Promise.race([img.decode(), new Promise((_, reject) => { timer = setTimeout(reject, 8000); })]);
+      if (!img.naturalWidth || !img.naturalHeight) throw new Error('图片解码失败');
+    } finally { clearTimeout(timer); }
+  }
+
+  async function renderPagedPdf(root, debug, report) {
+    const width = 794, height = 1123, margin = 54, bottom = height - margin;
+    const canvas = document.createElement('canvas');
+    canvas.width = debug.canvasWidth = width * 2;
+    canvas.height = debug.canvasHeight = height * 2;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('浏览器未能创建 PDF 画布');
+    ctx.scale(2, 2);
+    const pages = [];
+    let y = margin;
+    const font = (size, bold) => (bold ? 'bold ' : '') + size + 'px "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",Arial,sans-serif';
+    function clearPage() {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, width, height);
+      y = margin;
+    }
+    async function flush() {
+      if (y === margin) return;
+      ctx.font = font(12, false);
+      ctx.fillStyle = '#667085';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(pages.length + 1), width / 2, height - 22);
+      const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
+      if (!jpeg || jpeg.type !== 'image/jpeg' || !jpeg.size || ctx.isContextLost?.()) {
+        throw new Error('第 ' + (pages.length + 1) + ' 页图像生成失败');
+      }
+      pages.push(jpeg);
+      debug.pageCount = pages.length;
+      clearPage();
+    }
+    function layout(block) {
+      const rows = [];
+      const title = block.tagName === 'H1', header = block.tagName === 'H2';
+      const fields = title || header ? [block] : block.children;
+      for (const field of fields) {
+        const cls = field.className;
+        const indent = cls === 'xxt-pdf-option' ? 24 : cls === 'xxt-pdf-substem' ? 12 : 0;
+        const color = cls === 'xxt-pdf-answer' ? '#b42318' : cls === 'xxt-pdf-explanation' ? '#2563eb' : '#171b23';
+        const size = title ? 23 : header ? 18 : cls === 'xxt-pdf-explanation' ? 13 : cls === 'xxt-pdf-stem' ? 15 : 14;
+        const face = font(size, title || header);
+        const available = width - 2 * margin - indent;
+        ctx.font = face;
+        let text = '';
+        function emit() {
+          if (!text.trim()) { text = ''; return; }
+          for (const line of pdfWrapLines(ctx, text, available)) {
+            rows.push({ text: line, face, color, indent, title, height: Math.ceil(size * 1.6) });
+          }
+          text = '';
+        }
+        for (const node of field.childNodes) {
+          if (node.nodeName === 'IMG') {
+            emit();
+            const ratio = Math.min(1, available / node.width, 360 / node.height);
+            rows.push({ image: node, indent, width: node.width * ratio, height: node.height * ratio + 8 });
+          } else text += node.nodeName === 'BR' ? '\n' : node.textContent;
+        }
+        emit();
+      }
+      return rows;
+    }
+    try {
+      clearPage();
+      const blocks = Array.from(root.children).filter(el => !el.classList.contains('xxt-pdf-divider'));
+      let images;
+      let pending = [];
+      for (let i = 0; i < blocks.length; i++) {
+        const block = blocks[i];
+        // 逐批解码，避免大题库同时持有数百张原图和 Base64 副本。
+        if (i % 10 === 0 && debug.imageCount) {
+          const nodes = blocks.slice(i, i + 10).flatMap(el => Array.from(el.querySelectorAll('img')));
+          images = await preparePdfImages(nodes, debug, report);
+        }
+        report(i, blocks.length, '分页排版');
+        const rows = layout(block);
+        if (!block.classList.contains('xxt-pdf-question')) {
+          pending.push(...rows);
+          continue;
+        }
+        // 节标题跟随首题。整题放得下就不拆，长题仅在行或图片之间分页。
+        const group = pending.concat(rows);
+        pending = [];
+        const total = group.reduce((sum, row) => sum + row.height, 0);
+        // 超过一整页的长题尽量使用上页余量，标题和起始两行不要分离。
+        const required = total <= bottom - margin ? total
+          : group.slice(0, group.length - rows.length + 2).reduce((sum, row) => sum + row.height, 0);
+        if (y + required > bottom && y > margin) await flush();
+        for (const row of group) {
+          if (y + row.height > bottom) await flush();
+          if (row.image) {
+            const image = images.get(row.image);
+            ctx.drawImage(image, margin + row.indent, y + 4, row.width, row.height - 8);
+          } else if (row.text) {
+            ctx.font = row.face;
+            ctx.fillStyle = row.color;
+            ctx.textAlign = row.title ? 'center' : 'left';
+            ctx.fillText(row.text, row.title ? width / 2 : margin + row.indent, y + row.height * 0.76);
+          }
+          y += row.height;
+        }
+        y += 11;
+      }
+      await flush();
+      report(blocks.length, blocks.length, '分页排版');
+      return pdfFromJpegPages(pages, canvas.width, canvas.height);
     } finally {
-      holder.remove();
+      canvas.width = canvas.height = 0;
+    }
+  }
+
+  const PDF_PRINT_CSS = `
+    @page { size:A4 portrait; margin:14mm 15mm 16mm }
+    body{margin:0;color:#171b23;background:#fff;font:10.5pt/1.6 "Microsoft YaHei","PingFang SC",Arial,sans-serif;overflow-wrap:anywhere;print-color-adjust:exact}
+    h1{text-align:center;font-size:17pt} h2{font-size:14pt;border-bottom:1px solid #aaa}
+    h1,h2,.xxt-pdf-divider{break-after:avoid}
+    .xxt-pdf-question{margin-bottom:9pt;break-inside:avoid}
+    .xxt-pdf-question>div{break-inside:avoid;orphans:2;widows:2}
+    .xxt-pdf-option{padding-left:18pt}.xxt-pdf-substem{padding-left:9pt}
+    .xxt-pdf-answer{color:#b42318}.xxt-pdf-explanation{color:#2563eb;font-size:10pt}
+    img{display:block;max-width:100%;max-height:95mm;width:auto;height:auto;object-fit:contain;break-inside:avoid;margin:3pt 0}
+  `;
+
+  async function printPdfDocument(root, filename, debug) {
+    const frame = document.createElement('iframe');
+    frame.className = 'xxt-own-ui';
+    frame.setAttribute('data-xxt-pdf-frame', '');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.title = '题目打印';
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;pointer-events:none';
+    document.body.appendChild(frame);
+    let cleanupTimer;
+    const dispose = () => { clearTimeout(cleanupTimer); frame.remove(); };
+    try {
+      const win = frame.contentWindow, doc = frame.contentDocument;
+      if (!doc || !win || typeof win.print !== 'function') throw new Error('浏览器未提供打印功能');
+      doc.title = filename.replace(/\.pdf$/i, '');
+      const style = doc.createElement('style');
+      style.textContent = PDF_PRINT_CSS;
+      doc.head.appendChild(style);
+      doc.body.appendChild(doc.importNode(root, true));
+      await Promise.all(Array.from(doc.images, async img => {
+        try { await decodePdfImage(img); }
+        catch (e) { img.replaceWith('〔图片加载失败〕'); debug.failedImages++; }
+      }));
+      if (doc.fonts) await doc.fonts.ready;
+      win.addEventListener('afterprint', () => {
+        clearTimeout(cleanupTimer);
+        cleanupTimer = setTimeout(dispose, 1000);
+      }, {once:true});
+      cleanupTimer = setTimeout(dispose, 600000);
+      win.print();
+    } catch (e) {
+      dispose();
+      throw e;
+    }
+  }
+
+  let lastPdfDiagnostic = null;
+  async function generatePdf(results, typeOrder, title, withAnswers, withWrong, filename, withExplanation = false, onProgress = null, mode = 'auto') {
+    const debug = {
+      mode: mode === 'print' ? 'print' : 'auto', stage: '准备题目', status: 'running',
+      questionCount: 0, imageCount: 0, processedImages: 0, failedImages: 0, pageCount: 0, canvasWidth: 0, canvasHeight: 0
+    };
+    lastPdfDiagnostic = debug;
+    window.__xxt_failed_image_count = 0;
+    function report(done, total, label) {
+      debug.stage = label;
+      if (onProgress) onProgress(done, total, label);
+    }
+    try {
+      const template = document.createElement('template');
+      template.innerHTML = buildPdfHTML(results, typeOrder, title, withAnswers, withWrong, withExplanation);
+      const root = template.content.firstElementChild;
+      debug.questionCount = (typeOrder || []).reduce((count, type) => count + (results[type] || []).length, 0);
+      if (!debug.questionCount || !root?.querySelector('.xxt-pdf-question')) throw new Error('没有可导出的题目');
+      const nodes = root.querySelectorAll('img');
+      debug.imageCount = nodes.length;
+      if (debug.mode === 'print') {
+        await preparePdfImages(nodes, debug, report, true);
+        report(0, 1, '准备打印');
+        await printPdfDocument(root, filename, debug);
+        // afterprint 同时会在取消时触发，不能用来判断用户是否保存。
+        debug.status = 'print_requested';
+      } else {
+        report(0, 1, '分页排版');
+        const blob = await renderPagedPdf(root, debug, report);
+        report(1, 1, '写入 PDF');
+        downloadQuestionBankFile(blob, filename);
+        debug.status = 'download_requested';
+      }
+      return debug;
+    } catch (error) {
+      debug.status = 'failed';
+      throw error;
+    } finally {
+      window.__xxt_failed_image_count = debug.failedImages;
+      window.__xxt_pdf_debug = { ...debug };
     }
   }
 
@@ -13926,7 +14136,7 @@ label.xxt-dialog-opt {
   // 脚本版本号（与文件头 @version 保持一致）。面板标题区会显示，
   // 方便用户截图求助时你一眼能看出对方跑的是哪个版本。
   // 修改时必须与头部 @version 同步（.test/batch-de.test.js 有断言）。
-  const XXT_SCRIPT_VERSION = '2.2.5';
+  const XXT_SCRIPT_VERSION = '2.2.6';
 
   // XXT_PANEL_HTML：createPanel 里用到的静态 HTML 骨架。
   // 抽成顶层常量后 createPanel 只剩逻辑，模板改动也不用在几千行的函数里翻。
@@ -16144,6 +16354,7 @@ label.xxt-dialog-opt {
               ${sourceUrl ? `<div class="xxt-history-source" title="${xxtEscapeAttr(sourceUrl)}">${escapeHtml(sourceUrl)}</div>` : ''}
             </div>
             <button class="xxt-history-download" data-id="${xxtEscapeAttr(String(h.id))}" title="${isExtract ? '按 TXT 格式导出' : '重新下载'}">&#8681;</button>
+            ${!isExtract && h.format === 'pdf' ? `<button class="xxt-history-download" data-pdf-print data-id="${xxtEscapeAttr(String(h.id))}" style="width:auto;font-size:12px" title="原生打印，另存为 PDF">打印</button>` : ''}
             <button class="xxt-history-delete" data-id="${xxtEscapeAttr(String(h.id))}" title="删除">✕</button>
           </div>
         `;
@@ -16268,7 +16479,11 @@ label.xxt-dialog-opt {
               a.href = url; a.download = cleanTitle + '.docx'; a.click();
               URL.revokeObjectURL(url);
             } else if (format === 'pdf') {
-              await generatePdf(activeResults, typeOrder, title, withAnswers, withWrong, cleanTitle + '.pdf', withExplanation);
+              await exportPdfWithFallback({
+                results: activeResults, typeOrder, title, withAnswers, withWrong, withExplanation,
+                filename: cleanTitle + '.pdf', mode: btn.hasAttribute('data-pdf-print') ? 'print' : 'auto',
+                progress: (done, total, label) => { btn.title = label + ' ' + done + '/' + total; }
+              });
             } else if (format === 'json') {
               // 旧实现漏了 json：fmtNames 没有映射，重新导出也走不到这里，直接给空文件。
               const cleanedResults = Object.fromEntries(
@@ -16304,13 +16519,14 @@ label.xxt-dialog-opt {
               a.href = url; a.download = cleanTitle + ext; a.click();
               URL.revokeObjectURL(url);
             }
-            showStatus(els, `已从历史记录重新导出：${title || '学习通题目'}`, 'ok');
+            if (format !== 'pdf') showStatus(els, `已从历史记录重新导出：${title || '学习通题目'}`, 'ok');
           } catch (err) {
             // 旧实现用原生 alert：会阻塞页面且在部分环境被拦截。改走面板状态区。
             showStatus(els, '历史记录导出失败：' + (err && err.message ? err.message : err), 'err');
           }
           btn.disabled = false;
-          btn.textContent = '\u{21E9}';
+          btn.textContent = btn.hasAttribute('data-pdf-print') ? '打印' : '\u{21E9}';
+          if (entry.format === 'pdf') btn.title = btn.hasAttribute('data-pdf-print') ? '原生打印，另存为 PDF' : '重新下载';
         });
       });
     }
@@ -16668,6 +16884,7 @@ label.xxt-dialog-opt {
         generatedAt: new Date().toISOString(),
         script: { version: XXT_SCRIPT_VERSION },
         environment: { browser: browserMatch.filter(Boolean).join(' '), siteOrigin },
+        pdf: lastPdfDiagnostic ? { ...lastPdfDiagnostic } : null,
         configuration: {
           batchPacing: currentBatchProfile().label,
           aiServiceActivated: xxtAiConfigReady()
@@ -16693,7 +16910,7 @@ label.xxt-dialog-opt {
           wrap.innerHTML = `
             <div class="xxt-dialog-hint">导出前请核对内容。文件只在本机生成，不会自动上传。</div>
             <div class="xxt-dialog-section">
-              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">将包含</span><span class="xxt-dialog-opt-hint">脚本版本、浏览器大版本、站点域名、批量模式和档位、题目与章节数量、错误分类及最近 30 条警告/错误的时间和分类。</span></div>
+              <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">将包含</span><span class="xxt-dialog-opt-hint">脚本版本、浏览器大版本、站点域名、批量模式和档位、题目与章节数量、错误分类及最近 30 条警告/错误的时间和分类。最近一次 PDF 的模式、阶段、状态、题量、图片数、缺图数、页数和画布尺寸。</span></div>
               <div class="xxt-dialog-opt"><span class="xxt-dialog-opt-title">不会包含</span><span class="xxt-dialog-opt-hint">课程或章节名称、课程/任务 ID、题目内容、Cookie、完整网址路径或参数、AI Base URL、API Key 和模型名。</span></div>
             </div>
             <details>
@@ -19264,6 +19481,60 @@ label.xxt-dialog-opt {
 
 
 
+    let pdfExportBusy = false;
+    // 三个入口共用同一份数据快照。失败后切换模式不会重新乱序、读取题库或重置勾选。
+    async function exportPdfWithFallback(job) {
+      if (pdfExportBusy) {
+        showGlobalToast('已有 PDF 正在生成，请稍候', 'warn');
+        return false;
+      }
+      pdfExportBusy = true;
+      try {
+        let mode = job.mode === 'print' ? 'print' : 'auto';
+        while (mode) {
+          let result;
+          try {
+            result = await generatePdf(job.results, job.typeOrder, job.title, job.withAnswers, job.withWrong,
+              job.filename, job.withExplanation, job.progress, mode);
+          } catch (error) {
+            const failedMode = mode;
+            const message = (lastPdfDiagnostic?.stage || '准备') + '失败，' + (error?.message || '请重试');
+            showStatus(els, message, 'err');
+            mode = await new Promise(resolve => {
+              xxtOpenDialog({
+                title: failedMode === 'print' ? '原生打印失败' : 'PDF 自动下载失败',
+                onClose() { resolve(null); },
+                render(body, close) {
+                  body.innerHTML = `<div class="xxt-dialog-hint" role="alert" style="overflow-wrap:anywhere"></div>
+                    <div class="xxt-dialog-actions" style="flex-wrap:wrap">
+                      <button type="button" class="xxt-dialog-btn" data-pdf-diagnose>导出脱敏诊断</button>
+                      <button type="button" class="xxt-dialog-btn" data-pdf-retry>重试</button>
+                      <button type="button" class="xxt-dialog-btn is-primary" data-pdf-switch>${failedMode === 'print' ? '智能分页下载' : '切换原生打印'}</button>
+                    </div>`;
+                  body.querySelector('[role="alert"]').textContent = message;
+                  const choose = next => { resolve(next); close(); };
+                  body.querySelector('[data-pdf-retry]').onclick = () => choose(failedMode);
+                  body.querySelector('[data-pdf-switch]').onclick = () => choose(failedMode === 'print' ? 'auto' : 'print');
+                  body.querySelector('[data-pdf-diagnose]').onclick = () => { close(); openDiagnosticExportDialog(); };
+                }
+              });
+            });
+            continue;
+          }
+          const printing = result.mode === 'print';
+          const message = (printing ? '已请求原生打印，请在打印窗口选择“另存为 PDF”' : 'PDF 已生成，共 ' + result.pageCount + ' 页，已请求下载') +
+            (result.failedImages ? '（' + result.failedImages + ' 张图片加载失败）' : '');
+          const tone = result.failedImages ? 'warn' : 'ok';
+          showStatus(els, message, tone);
+          showGlobalToast(message, tone);
+          return !printing;
+        }
+        return false;
+      } finally {
+        pdfExportBusy = false;
+      }
+    }
+
     async function exportActiveQuestionBank(format, button, options = {}) {
       // 按钮可能因事件失效为 null，这里统一兜底，避免导出时抛错。
       const actionButton = button && button.textContent !== undefined ? button : null;
@@ -19339,10 +19610,11 @@ label.xxt-dialog-opt {
           const pdfProgress = (done, total, label) => {
             if (actionButton) actionButton.textContent = total > 1 ? `${label || '生成中'} ${done}/${total}` : `${label || '生成中'}…`;
           };
-          await generatePdf(activeResults, data.typeOrder, data.title, withAnswers, false, `${baseFilename}.pdf`, withExplanation, pdfProgress);
-          const pdfFailed = window.__xxt_failed_image_count || 0;
-          addToHistory(data, 'pdf', withAnswers, false, doShuffle, false, '', { withExplanation });
-          showStatus(els, '题库 PDF 已下载' + (pdfFailed ? `（${pdfFailed} 张图片加载失败）` : ''), pdfFailed ? 'warn' : 'ok');
+          const downloaded = await exportPdfWithFallback({
+            results: activeResults, typeOrder: data.typeOrder, title: data.title, withAnswers, withWrong: false,
+            filename: baseFilename + '.pdf', withExplanation, progress: pdfProgress, mode: options.pdfMode
+          });
+          if (downloaded) addToHistory(data, 'pdf', withAnswers, false, doShuffle, false, '', { withExplanation });
           return;
         }
 
@@ -20909,6 +21181,7 @@ label.xxt-dialog-opt {
       if (els.chkAnswers) els.chkAnswers.checked = choice.withAnswers;
       try {
         await exportActiveQuestionBank(choice.format, button, {
+          pdfMode: choice.pdfMode,
           withAnswers: choice.withAnswers,
           withExplanation: choice.withExplanation,
           course: choice.course || ''
@@ -22436,12 +22709,12 @@ label.xxt-dialog-opt {
           const activeResults = doShuffle
             ? shuffleQuestions(exportData.results, exportData.typeOrder)
             : exportData.results;
-          await generatePdf(activeResults, exportData.typeOrder, exportData.title,
-            !!(els.chkAnswers && els.chkAnswers.checked), withWrong, baseFilename + '.pdf', withExplanation,
-            paintExportProgress);
-          const failedImg = window.__xxt_failed_image_count || 0;
-          showStatus(els, failedImg > 0 ? `PDF 已下载（${failedImg} 张图片加载失败）` : 'PDF 已下载', failedImg > 0 ? 'warn' : 'ok');
-          addToHistory(exportData, 'pdf', !!(els.chkAnswers && els.chkAnswers.checked), withWrong, doShuffle, isBankImport, '', { withExplanation });
+          const withAnswers = !!els.chkAnswers?.checked;
+          const downloaded = await exportPdfWithFallback({
+            results: activeResults, typeOrder: exportData.typeOrder, title: exportData.title, withAnswers, withWrong,
+            filename: baseFilename + '.pdf', withExplanation, progress: paintExportProgress, mode: choice.pdfMode
+          });
+          if (downloaded) addToHistory(exportData, 'pdf', withAnswers, withWrong, doShuffle, isBankImport, '', { withExplanation });
         } catch (err) {
           showStatus(els, 'PDF 导出失败: ' + err.message, 'err');
         }
@@ -23177,7 +23450,7 @@ label.xxt-dialog-opt {
       if (window.__xxt_reset_extraction) window.__xxt_reset_extraction();
     };
     const inspectPracticeFrames = () => {
-      const frames = Array.from(document.querySelectorAll('iframe:not([data-xxt-batch-frame])'));
+      const frames = Array.from(document.querySelectorAll('iframe:not([data-xxt-batch-frame]):not([data-xxt-pdf-frame])'));
       const frameState = frames.map(frame => {
         let contentHref = '';
         try { contentHref = frame.contentWindow && frame.contentWindow.location.href || ''; } catch (e) {}
